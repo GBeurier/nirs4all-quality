@@ -269,6 +269,9 @@ const incompleteSpec = {
       { role: 'metadata', select: ['sample_id'] }] }],
 };
 const incompleteRecord = host.runOwnerCycle(io, await inputFor(incompleteSpec, [{ name: 'incomplete.csv', text: incompleteText }]), stage);
+assert.equal(incompleteRecord.status, 'ready');
+assert.equal(incompleteRecord.mapping, null, 'a combined table already aligns its references by row');
+assert.deepEqual(incompleteRecord.diagnostics, [], 'a combined table needs no separate target mapping');
 const incompleteProjection = host.projectForLab(incompleteRecord, 'incomplete');
 assert.equal(incompleteProjection.ok, true, JSON.stringify(incompleteProjection));
 assert.ok(Number.isNaN(incompleteProjection.spectra.samples[9].reps[0].values[1]));

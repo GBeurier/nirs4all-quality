@@ -197,6 +197,9 @@ function prepareMapping(owner: ImportOwner, record: RetainedImport, spec: Record
   const targets = allSources.filter((s) => s.role === 'targets' || items(s.columns).some((c) => objectFields(c)?.role === 'targets'));
   if (targets.length !== 1) return null;
   const target = targets[0]!;
+  const featureSources = allSources.filter((s) => s.role === 'features' || items(s.columns).some((c) => objectFields(c)?.role === 'features'));
+  const anchor = featureSources[0];
+  if (!anchor || typeof anchor.id !== 'string' || featureSources.includes(target)) return null;
   const file = record.files.find((f) => target.input === f.name);
   if (!file || typeof target.id !== 'string') return null;
   const baseSpec = { ...spec, sources: allSources.filter((s) => s.id !== target.id) };
@@ -210,8 +213,6 @@ function prepareMapping(owner: ImportOwner, record: RetainedImport, spec: Record
     throw new Error('Mapping requires nonempty string sample IDs from IO. Numeric-only IDs are not supported; values are never converted.');
   }
   const sampleIds = [...new Set(values.filter((v): v is string => typeof v === 'string'))];
-  const anchor = allSources.find((s) => s.role === 'features' || items(s.columns).some((c) => objectFields(c)?.role === 'features'));
-  if (!anchor || typeof anchor.id !== 'string') return null;
   const params = { ...objectFields(spec.params), ...objectFields(target.params) };
   if (typeof params.delimiter !== 'string' || params.delimiter.length !== 1) {
     throw new Error('Declare the target delimiter in the IO specification before confirming target-row identities.');
