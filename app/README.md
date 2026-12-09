@@ -21,6 +21,13 @@ artifacts and checks executed.
 | Real dataset ingestion (upload → `nirs4all-io` WASM) | Setup uses the explicitly staged IO import/review path; calibration uses labelled project spectra |
 | Native kernels (D-optimal, conformal, GMM, PDS) | ⏳ next — see DESIGN §8.3 |
 
+Generated CSV import specifications keep missing values using IO's `na.policy = "ignore"`.
+The preview and stored dataset retain their masks. An explicitly edited specification
+can choose another policy, and calibration still requires finite labelled spectra.
+When a CSV import declares train and test partitions, Setup can create a project
+from the training samples. The test observations remain in the retained IO dataset
+and are excluded from calibration.
+
 ## Architecture (thin shell)
 
 ```

@@ -112,14 +112,18 @@ export function DatasetConfig({ record, onChange, readingFiles, projection }: {
         validationSucceeded: false, diagnostics: [{ phase: 'runtime', message }] }, revision);
     };
     try {
-      worker.current ??= startImportWorker();
-      worker.current.onmessage = (event: MessageEvent<ImportWorkerResponse>) => {
+      const instance = worker.current ??= startImportWorker();
+      instance.onmessage = (event: MessageEvent<ImportWorkerResponse>) => {
         if (event.data.id !== activeRequest.current || latest.current.record.revision !== revision) return;
         latest.current.onChange(event.data.record, revision);
       };
-      worker.current.onerror = (event) => fail(event.message || 'The IO worker could not load.');
+      instance.onerror = (event) => {
+        instance.terminate();
+        if (worker.current === instance) worker.current = null;
+        fail(event.message || 'The IO worker could not load. Reload the page if retrying fails.');
+      };
       const request: ImportWorkerRequest = { id, record };
-      worker.current.postMessage(request);
+      instance.postMessage(request);
     } catch (error) { fail(errorMessage(error)); }
     return () => { if (activeRequest.current === id) activeRequest.current++; };
     // Only a new input revision requests IO; a response does not re-run itself.
@@ -128,6 +132,9 @@ export function DatasetConfig({ record, onChange, readingFiles, projection }: {
 
   const busy = readingFiles || record.status === 'pending';
   const view = previewView(record);
+  const taskProposal = !projection.ok && projection.requiresRegression
+    ? record.proposal?.proposals.find((proposal) => proposal.kind === 'task_type' && proposal.target === 'dataset')
+    : undefined;
   const validation: ValidationResult = {
     status: record.diagnostics.length ? 'error' : record.status === 'ready' ? 'ok' : 'warning',
     checks: record.diagnostics.length
@@ -187,19 +194,25 @@ export function DatasetConfig({ record, onChange, readingFiles, projection }: {
         statValueClassName="n4ui-b-stat-value"
         statDetailClassName="n4ui-b-stat-detail" />
     </div>}
-    {record.assembled !== null && <div className="overflow-auto" role="region" aria-label="Owner preview values, horizontally scrollable" tabIndex={0}>
-      <table className="text-xs" data-testid="io-preview-values">
-        <caption>First 20 rows per partition for display. The full owner record is retained without truncation. Row ordinals are not observation IDs.</caption>
-        <thead><tr><th scope="col">Partition</th><th scope="col">Row</th><th scope="col">Owner values</th></tr></thead>
-        <tbody>{previewRows(record.assembled).map((row) => <tr key={`${row.partition}:${row.row}`}>
-          <td>{row.partition}</td><th scope="row">{row.row}</th><td>{row.values}</td>
-        </tr>)}</tbody>
-      </table>
-    </div>}
-    <div data-testid="io-create-refusal" role="status" className="text-xs">
+    {record.assembled !== null && <details>
+      <summary className="cursor-pointer text-sm font-medium">Preview table rows</summary>
+      <div className="max-h-64 overflow-auto" role="region" aria-label="Dataset row preview" tabIndex={0}>
+        <table className="text-xs" data-testid="io-preview-values">
+          <caption>First 20 rows per partition and up to 6 values per spectrum or target vector.</caption>
+          <thead><tr><th scope="col">Partition</th><th scope="col">Row</th><th scope="col">Owner values</th></tr></thead>
+          <tbody>{previewRows(record.assembled).map((row) => <tr key={`${row.partition}:${row.row}`}>
+            <td>{row.partition}</td><th scope="row">{row.row}</th><td>{row.values}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+    </details>}
+    <div id="io-create-status" data-testid="io-create-refusal" role="status" className="text-xs">
       {!projection.ok && <ul>{projection.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>}
       {projection.ok && <p>{projection.samples.length} samples · {projection.spectra.samples.reduce((n, s) => n + s.reps.length, 0)} spectra · {projection.targetName === null ? 'no reference target supplied' : `target ${projection.targetName}`}. No observation identity is invented.</p>}
+      {projection.ok && projection.retainedTestRows > 0 && <p>{projection.retainedTestRows} test observations will be saved with the import. Only training samples enter calibration.</p>}
     </div>
+    {taskProposal && <button type="button" className="btn-outline" disabled={busy}
+      onClick={() => onChange(confirmProposal(record, taskProposal, 'regression'), record.revision)}>Confirm regression</button>}
   </section>;
 }
 
