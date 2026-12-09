@@ -25,7 +25,8 @@ async function inputFor(spec, files = fixture.files) {
     const bytes = new TextEncoder().encode(file.text);
     return { bindingId: `host-file-${index}`, name: file.name, bytes, bytesSha256: await host.sha256(bytes) };
   }));
-  return { ...host.emptyImport(), files: bindings, reviewSpecJson: JSON.stringify(spec), status: 'pending' };
+  return { ...host.emptyImport(), files: bindings,
+    reviewSpecJson: spec === undefined ? '' : JSON.stringify(spec), specEdited: spec !== undefined, status: 'pending' };
 }
 const originalSpec = structuredClone(fixture.spec);
 originalSpec.sources[2] = fixture.original_three_file_refusal.target_source_replacement;
@@ -220,6 +221,25 @@ const nonlexicalProjection = host.projectForLab(nonlexical, 'case1');
 assert.equal(nonlexicalProjection.ok, true, JSON.stringify(nonlexicalProjection));
 assert.deepEqual(nonlexicalProjection.samples.map((s) => s.id), ['S10', 'S02', 'S7', 'S33']);
 
+const trainTestSpec = structuredClone(nonlexicalSpec);
+trainTestSpec.partitions = { by: 'column', column: 'set', train_values: ['cal', 'val'], test_values: ['test'], unknown_policy: 'error' };
+const trainTest = host.runOwnerCycle(io, await inputFor(trainTestSpec, finiteFiles), stage);
+assert.equal(trainTest.status, 'ready', JSON.stringify(trainTest.diagnostics));
+assert.equal(host.projectForLab(trainTest, 'routine').ok, false);
+const trainOnlyProject = host.projectForLab(trainTest, 'setup', { retainTest: true });
+assert.equal(trainOnlyProject.ok, true, JSON.stringify(trainOnlyProject));
+assert.equal(trainOnlyProject.retainedTestRows, 1);
+assert.deepEqual(trainOnlyProject.samples.map((sample) => sample.id), ['S10', 'S02', 'S7']);
+assert.deepEqual(trainOnlyProject.spectra.samples.map((sample) => sample.sampleId), ['S10', 'S02', 'S7']);
+assert.deepEqual([...trainTest.assembled.blocks.test.y.data], [13.25]);
+
+const spectralValues = Float64Array.from({ length: 1050 }, (_, index) => index + 1);
+const [widePreview] = host.previewRows({ blocks: {
+  test: { n_samples: 1, x: [{ n_cols: spectralValues.length, data: spectralValues }] },
+} });
+assert.equal(widePreview.values, 'X[0]: 1, 2, 3, 4, 5, 6, … (1050 values)');
+assert.equal(spectralValues.at(-1), 1050);
+
 const permuted = await confirmed(original, ['C', 'A', 'B']);
 assert.deepEqual([...permuted.assembled.blocks.train.y.data], [7.3, 7.3, 7.3, 7.3, 8.9, 8.9, 8.9, 8.9, 6.1, 6.1, 6.1, 6.1]);
 
@@ -277,6 +297,22 @@ assert.equal(incompleteProjection.ok, true, JSON.stringify(incompleteProjection)
 assert.ok(Number.isNaN(incompleteProjection.spectra.samples[9].reps[0].values[1]));
 assert.equal(incompleteRecord.assembled.blocks.train.x[0].validity[28], false);
 
+const missingFiles = [{ name: 'combined.csv', text:
+  'sample_id,1000,1100,1200,protein\ns1,0.1,NAN,0.3,1.1\ns2,0.4,0.5,0.6,nAn\ns3,0.7,0.8,0.9,3.8' }];
+const inferred = host.runOwnerCycle(io, await inputFor(undefined, missingFiles), stage);
+assert.equal(inferred.status, 'ready', JSON.stringify(inferred.diagnostics));
+assert.ok(Number.isNaN(inferred.assembled.blocks.train.x[0].data[1]));
+assert.equal(inferred.assembled.blocks.train.x[0].validity[1], false);
+assert.equal(inferred.assembled.blocks.train.y.columns[0].block.validity[1], false);
+const task = inferred.proposal.proposals.find((proposal) => proposal.kind === 'task_type');
+const confirmedRegression = host.runOwnerCycle(io, host.confirmProposal(inferred, task, 'regression'), stage);
+assert.equal(host.projectForLab(confirmedRegression, 'inferred-with-na').ok, true);
+const strictSpec = JSON.parse(confirmedRegression.reviewSpecJson);
+strictSpec.sources[0].params.na = { policy: 'abort' };
+const strict = host.runOwnerCycle(io, await inputFor(strictSpec, missingFiles), stage);
+assert.equal(strict.status, 'refused');
+assert.ok(strict.diagnostics.some((diagnostic) => diagnostic.phase === 'assembly' && diagnostic.message.includes('NA values detected')));
+
 // Repeated IDs require the owner's explicit repetition relationship.
 const undeclaredRepetitions = structuredClone(ready);
 undeclaredRepetitions.assembled.repetition = null;
@@ -310,6 +346,9 @@ const server = await createServer({ root: appRoot, configFile: resolve(appRoot, 
   server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true, include: [] } });
 try {
   const { buildTrainingDataset } = await server.ssrLoadModule('/src/lib/trainingData.ts');
+  const declaredTraining = buildTrainingDataset(trainOnlyProject.spectra, trainOnlyProject.samples, 'protein');
+  assert.deepEqual(declaredTraining.sampleIds, ['S10', 'S02', 'S7']);
+  assert.deepEqual([...declaredTraining.y], [11, 10.5, 12.5]);
   const unlabelled = buildTrainingDataset(incompleteProjection.spectra, incompleteProjection.samples, 'protein');
   assert.equal(unlabelled.nSamples, 8);
   assert.ok(unlabelled.X.every(Number.isFinite));

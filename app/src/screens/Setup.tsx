@@ -23,7 +23,7 @@ export function Setup({ onCancel, onCreated }: { onCancel: () => void; onCreated
   const [sop, setSop] = useState('SOP-v1');
   const [instrument, setInstrument] = useState('');
   const [budget, setBudget] = useState(15);
-  const projection = useMemo(() => projectForLab(record, id), [record, id]);
+  const projection = useMemo(() => projectForLab(record, id, { retainTest: true }), [record, id]);
   const emptyEligible = !record.files.length && !record.witness && !readingFiles && pendingReads.current === 0
     && !state.setupImportDraft?.record.files.length && record.status !== 'pending' && !fileReadFailed;
 
@@ -38,7 +38,7 @@ export function Setup({ onCancel, onCreated }: { onCancel: () => void; onCreated
     // Recheck the current record at the actual lab/store boundary.
     const noInputs = !current.current.files.length && !current.current.witness
       && !state.setupImportDraft?.record.files.length && current.current.status !== 'pending';
-    const projected = noInputs ? null : projectForLab(current.current, id);
+    const projected = noInputs ? null : projectForLab(current.current, id, { retainTest: true });
     if (projected && !projected.ok) { setError(projected.reasons.join(' ')); return; }
     const targetName = projected?.targetName ?? analyte;
     const project: Project = {
@@ -84,7 +84,10 @@ export function Setup({ onCancel, onCreated }: { onCancel: () => void; onCreated
     </div>
     <div className="mt-5 flex items-center gap-3">
       <button type="button" className="btn-primary" data-testid="io-create-project" onClick={create}
-        disabled={!emptyEligible && (readingFiles || fileReadFailed || !projection.ok)} title="Create the project">Create project</button>
+        disabled={!emptyEligible && (readingFiles || fileReadFailed || !projection.ok)}
+        aria-describedby={record.files.length > 0 ? 'io-create-status' : undefined}>
+        {projection.ok && projection.retainedTestRows > 0 ? 'Create project from training samples' : 'Create project'}
+      </button>
       <button type="button" className="btn-outline" onClick={cancel}>Cancel</button>
     </div>
   </div>;

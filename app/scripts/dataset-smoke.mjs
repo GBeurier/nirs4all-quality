@@ -102,10 +102,23 @@ try {
         { role: 'metadata', select: ['sample_id'] }] }],
   };
   const initialState = await waitForState((state) => Array.isArray(state.projects));
-  await page.locator('input[type=file]').first().setInputFiles(quickFile);
+  const workerUrl = /\/ioImport\.worker(?:-[^/?]+\.js|\.ts)(?:\?.*)?$/;
+  let workerRequests = 0;
+  await page.route(workerUrl, (route) => ++workerRequests === 1
+    ? route.fulfill({ status: 404, contentType: 'text/plain', body: 'Worker unavailable' })
+    : route.continue());
+  await page.locator('input[type=file]').first().setInputFiles({
+    ...quickFile, buffer: Buffer.concat([quickFile.buffer, Buffer.from('\n')]),
+  });
   await page.getByTestId('quali-setup-import').waitFor();
+  await page.getByText('The IO worker could not load.', { exact: false }).waitFor();
+  await page.getByTestId('quali-setup-import').locator('input[type=file]').setInputFiles(quickFile);
+  await page.getByTestId('io-dataset-preview').waitFor();
   await settled();
-  const quickDraft = await waitForPersist((saved) => saved?.record.files[0]?.name === quickFile.name);
+  assert.equal(workerRequests, 2, 'retry starts a fresh worker after a load error');
+  await page.unroute(workerUrl);
+  const quickDraft = await waitForPersist((saved) => saved?.record.files[0]?.name === quickFile.name
+    && saved.record.files[0].bytes.length === quickFile.buffer.length);
   assert.equal((await persistedState()).projects.length, initialState.projects.length, 'quick drop does not create a project');
   assert.equal(await page.getByLabel('Project name', { exact: true }).inputValue(), 'Quick-start');
   assert.deepEqual(quickDraft.record.files[0].bytes, [...quickFile.buffer]);

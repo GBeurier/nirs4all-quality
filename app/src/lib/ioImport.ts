@@ -1,5 +1,5 @@
 // Setup host orchestration only. IO owns parsing, inference and assembly.
-import type { AssembledDataset, ConfirmedLock, NamedFile, Proposal, ProposeResult } from '../../vendor/owners-current/wasm/io/types/nirs4all-io';
+import type { AssembledDataset, ConfirmedLock, DatasetSpec, NamedFile, Proposal, ProposeResult } from '../../vendor/owners-current/wasm/io/types/nirs4all-io';
 import { numericCoordinates } from '@quali/io-import-numeric';
 import type { Sample } from '@/domain/model';
 import type { SpectraDataset } from '@/domain/spectra';
@@ -59,7 +59,7 @@ export interface RetainedImport {
   revision: number;
   status: 'idle' | 'pending' | 'ready' | 'refused';
   files: ImportBinding[];
-  /** Exact user/owner JSON before the optional explicit witness is applied. */
+  /** Reviewed JSON before the optional explicit witness is applied. */
   reviewSpecJson: string;
   /** A deliberately cleared editor must refuse, not regenerate inferred JSON. */
   specEdited: boolean;
@@ -292,13 +292,28 @@ export async function confirmTargetRows(record: RetainedImport, rows: TargetRowC
   };
 }
 
+/** Keep missing cells in generated review specs while honoring explicit IO policies. */
+function previewSpec(spec: DatasetSpec): DatasetSpec {
+  const keepMissing = (params: Record<string, unknown> = {}) => {
+    const policy = objectFields(params.na)?.policy;
+    return policy === undefined || policy === 'auto' ? { ...params, na: { policy: 'ignore' } } : params;
+  };
+  return {
+    ...spec,
+    params: keepMissing(spec.params),
+    sources: spec.sources.map((source) => source.params?.na
+      ? { ...source, params: keepMissing(source.params) }
+      : source),
+  };
+}
+
 export function runOwnerCycle(owner: ImportOwner, input: RetainedImport, stage: ImportStage): RetainedImport {
   let record: RetainedImport = { ...input, stage, ioVersion: owner.version(), diagnostics: [], assembled: null, validationSucceeded: false };
   const diagnostics: ImportDiagnostic[] = [];
   let reviewSpecJson = record.reviewSpecJson;
   try {
     const proposal = owner.proposeDataset(record.files, [], { confirmed: record.confirmed });
-    if (!reviewSpecJson && !record.specEdited) reviewSpecJson = JSON.stringify(proposal.spec);
+    if (!record.specEdited) reviewSpecJson = JSON.stringify(previewSpec(proposal.spec));
     else if (record.proposal && JSON.stringify(record.proposal.spec) !== JSON.stringify(proposal.spec)) {
       reviewSpecJson = JSON.stringify(applyOwnerDelta(readSpec(reviewSpecJson), record.proposal.spec, proposal.spec));
     }
@@ -324,11 +339,11 @@ export function runOwnerCycle(owner: ImportOwner, input: RetainedImport, stage: 
   };
 }
 
-export type LabProjection = { ok: true; samples: Sample[]; spectra: SpectraDataset; targetName: string | null }
-  | { ok: false; reasons: string[] };
+export type LabProjection = { ok: true; samples: Sample[]; spectra: SpectraDataset; targetName: string | null; retainedTestRows: number }
+  | { ok: false; reasons: string[]; requiresRegression?: true };
 
 /** Gate the existing alltrain lab model without changing any owner values. */
-export function projectForLab(record: RetainedImport, projectId: string): LabProjection {
+export function projectForLab(record: RetainedImport, projectId: string, { retainTest = false } = {}): LabProjection {
   const refuse = (...reasons: string[]): LabProjection => ({ ok: false, reasons });
   if (record.status !== 'ready' || !record.validationSucceeded || record.assembled === null) {
     return refuse('Using data requires successful validation and assembly of the current import.');
@@ -339,9 +354,15 @@ export function projectForLab(record: RetainedImport, projectId: string): LabPro
   const unused = [...record.files, ...(record.witness ? [record.witness] : [])].filter((file) => !inputs.has(file.name));
   if (unused.length) return refuse(`Every attached binding must be explicitly named as an input in the validated IO specification. Unreferenced files: ${unused.map((file) => file.name).join(', ')}.`);
   if (assembled.assembled_schema_version !== 3) return refuse('Unsupported IO assembled schema.');
-  if (assembled.partition_order.length !== 1 || assembled.partition_order[0] !== 'train'
-      || Object.keys(assembled.blocks).length !== 1 || assembled.folds.length || assembled.fold_provenance.length) {
-    return refuse('Held-out partitions and folds cannot be preserved by this lab execution route. Only alltrain imports without folds can be used.');
+  const partitions = assembled.partition_order;
+  const allTrain = partitions.length === 1 && partitions[0] === 'train';
+  const retainedTest = retainTest && partitions.length === 2 && partitions.includes('train')
+    && partitions.includes('test') ? assembled.blocks.test : undefined;
+  if ((!allTrain && !retainedTest) || Object.keys(assembled.blocks).length !== partitions.length
+      || assembled.folds.length || assembled.fold_provenance.length) {
+    return refuse(retainTest
+      ? 'Project creation requires a training partition, an optional test partition, and no predefined folds.'
+      : 'This workflow requires a single training partition without predefined folds.');
   }
   const block = assembled.blocks.train;
   if (!block || block.x.length !== 1 || block.feature_axes.length !== 1 || block.feature_axes[0]?.length !== 1) {
@@ -364,8 +385,10 @@ export function projectForLab(record: RetainedImport, projectId: string): LabPro
       return refuse('Exactly one owner numeric target column is supported. Classification and multiple targets remain previewable only.');
     }
     if (assembled.task_type !== 'regression') {
-      return refuse(assembled.task_type === 'auto' ? 'Please confirm the regression task type in the IO specification.'
-        : 'A present numeric target requires an explicit regression task. Classification tasks cannot create a quantitative lab project.');
+      if (assembled.task_type === 'auto') return {
+        ok: false, reasons: ['Confirm regression to use the numeric reference values.'], requiresRegression: true,
+      };
+      return refuse('A present numeric target requires an explicit regression task. Classification tasks cannot create a quantitative lab project.');
     }
     if (y.data.length !== block.n_samples || target.block.n_rows !== block.n_samples
         || target.block.n_cols !== 1 || target.block.validity.length !== block.n_samples) {
@@ -424,7 +447,7 @@ export function projectForLab(record: RetainedImport, projectId: string): LabPro
         (value, column) => x.validity[row * x.n_cols + column] ? value : Number.NaN),
     })) });
   }
-  return { ok: true, samples, spectra, targetName: y === null ? null : target!.name };
+  return { ok: true, samples, spectra, targetName: y === null ? null : target!.name, retainedTestRows: retainedTest?.n_samples ?? 0 };
 }
 
 export function proposalViews(record: RetainedImport): OwnerProposalDisplay[] {
@@ -473,17 +496,23 @@ export function previewRows(assembly: unknown, limit = 20): { partition: string;
     if (!block || typeof block.n_samples !== 'number') return [];
     const x = items(block.x).map(objectFields), y = objectFields(block.y);
     const metadata = items(objectFields(block.metadata)?.columns).map(objectFields);
+    const show = 6;
+    const vector = (data: Float64Array, row: number, width: number) => {
+      const start = row * width;
+      const excerpt = data.subarray(start, start + Math.min(width, show)).join(', ');
+      return width > show ? `${excerpt}, … (${width} values)` : excerpt;
+    };
     return Array.from({ length: Math.min(block.n_samples, limit) }, (_, row) => {
       const entries: [string, unknown][] = [];
       for (let source = 0; source < x.length; source++) {
         const matrix = x[source];
         if (matrix?.data instanceof Float64Array && typeof matrix.n_cols === 'number') {
-          entries.push([`X[${source}]`, Array.from(matrix.data.subarray(row * matrix.n_cols, (row + 1) * matrix.n_cols))]);
+          entries.push([`X[${source}]`, vector(matrix.data, row, matrix.n_cols)]);
         }
       }
       if (y?.data instanceof Float64Array) {
         const width = items(block.y_headers).length;
-        entries.push(['y', Array.from(y.data.subarray(row * width, (row + 1) * width))]);
+        entries.push(['y', vector(y.data, row, width)]);
       }
       for (const c of metadata) if (c && typeof c.name === 'string') entries.push([c.name, items(c.values)[row]]);
       return { partition, row, values: entries.map(([key, v]) => `${key}: ${Array.isArray(v) ? v.map(String).join(', ') : String(v)}`).join(' | ') };
