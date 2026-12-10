@@ -128,7 +128,7 @@ try {
   await page.locator('input[type=file]').first().setInputFiles(quickFile);
   await page.getByTestId('quali-setup-import').waitFor();
   await settled();
-  assert.equal(await page.getByTestId('io-create-project').isDisabled(), true, 'the inferred roles need correction');
+  assert.match(await page.locator('#project-creation-status').innerText(), /saved for review/);
   await page.getByRole('combobox', { name: 'Reference column (y)', exact: true }).selectOption({ label: 'protein' });
   await page.getByRole('combobox', { name: 'Spectral axis unit', exact: true }).selectOption('nm');
   await page.getByRole('button', { name: 'Apply column roles', exact: true }).click();
@@ -225,18 +225,45 @@ try {
   await page.getByRole('button', { name: /^(Add y|Ajouter y)$/ }).waitFor();
   await page.locator('header button').first().click();
   await openSetup();
-  await page.locator('input[type=file]').first().setInputFiles({ name: 'unreadable.csv', mimeType: 'text/csv', buffer: Buffer.from('not a numerical dataset') });
+  const unreadable = { name: 'unreadable.csv', mimeType: 'text/csv', buffer: Buffer.from('not a numerical dataset') };
+  await page.getByLabel('Project name', { exact: true }).fill('Create while dataset needs review');
+  await page.locator('input[type=file]').first().setInputFiles(unreadable);
   await settled();
-  assert.equal(await page.getByTestId('io-create-project').isDisabled(), true, 'refused input never becomes an empty project');
+  assert.match(await page.locator('#project-creation-status').innerText(), /saved for review/);
+  await page.getByRole('button', { name: 'Create project', exact: true }).click();
+  await page.getByRole('heading', { name: 'Import spectra', exact: true }).waitFor();
+  assert.equal(await page.getByTestId('quali-setup-import').count(), 0, 'Create opens the workflow even when IO refuses');
+  const deferred = await waitForState((state) => state.projects.some((project) => project.name === 'Create while dataset needs review'));
+  const deferredId = deferred.projects.find((project) => project.name === 'Create while dataset needs review').id;
+  assert.equal(deferred.setupImportDraft, null);
+  assert.deepEqual(deferred.samplesByProject[deferredId], []);
+  assert.equal(Object.hasOwn(deferred.importsByProject, deferredId), false);
+  assert.deepEqual(deferred.initialImportDraftsByProject[deferredId].files[0].bytes, [...unreadable.buffer]);
+  await page.reload({ waitUntil: 'load' });
+  await page.getByRole('button', { name: /Create while dataset needs review/ }).click();
+  await settled();
+  assert.equal(await page.getByRole('button', { name: 'Import dataset', exact: true }).isDisabled(), true);
   await page.getByRole('button', { name: 'Remove unreadable.csv', exact: true }).click();
-  assert.equal(await page.getByTestId('io-create-project').isEnabled(), true, 'explicitly removing every input restores the empty path');
+  await page.locator('main input[type=file]').setInputFiles(spectraOnly);
+  await settled();
+  await page.getByRole('combobox', { name: 'Reference column (y)', exact: true }).selectOption({ label: 'No reference column' });
+  await page.getByRole('combobox', { name: 'Spectral axis unit', exact: true }).selectOption('nm');
+  await page.getByRole('button', { name: 'Apply column roles', exact: true }).click();
+  await settled();
+  await page.getByRole('button', { name: 'Import dataset', exact: true }).click();
+  const completed = await waitForState((state) => Object.hasOwn(state.importsByProject, deferredId));
+  assert.equal(completed.projects.length, deferred.projects.length);
+  assert.equal(Object.hasOwn(completed.initialImportDraftsByProject, deferredId), false);
+  assert.deepEqual(completed.samplesByProject[deferredId].map((sample) => sample.id), ['late-a', 'late-b', 'late-c']);
+  await page.locator('header button').first().click();
+  await openSetup();
   await page.locator('input[type=file]').first().setInputFiles(fixture.files.map((f) => ({ name: f.name, mimeType: 'text/csv', buffer: Buffer.from(f.text) })));
   await settled();
   await page.getByText('Review IO specification and column roles', { exact: true }).click();
   await page.getByTestId('io-spec-json').fill(JSON.stringify(originalSpec));
   await settled();
   assert.ok((await page.getByTestId('io-import-review').textContent()).includes(fixture.original_three_file_refusal.message));
-  assert.equal(await page.getByTestId('io-create-project').isDisabled(), true);
+  assert.match(await page.locator('#project-creation-status').innerText(), /saved for review/);
   assert.equal(await page.locator('section.n4ui-proposals').count(), 1, 'real shared proposal component');
   assert.equal(await page.locator('.dsb-validation').count(), 1, 'real shared validation component');
   for (let row = 0; row < 3; row++) assert.equal(await page.getByTestId(`io-target-row-${row}`).inputValue(), '', 'no preselected identity');
@@ -272,8 +299,8 @@ try {
 
   // Same name replaces its binding and clears target-byte-bound evidence.
   await page.locator('input[type=file]').first().setInputFiles({ name: 'Ytrain.csv', mimeType: 'text/csv', buffer: Buffer.from('protein\n6.11\n7.30\n8.90') });
-  assert.equal(await page.getByTestId('io-create-project').isDisabled(), true);
   await settled();
+  assert.match(await page.locator('#project-creation-status').innerText(), /saved for review/);
   assert.match(await page.getByTestId('io-binding-notice').textContent(), /Replaced same-name bindings/);
   const replaced = await waitForPersist((d) => d?.record.targetConfirmation === null && d.record.files.some((f) => f.name === 'Ytrain.csv' && f.bytesSha256 !== ready.record.targetConfirmation.targetBytesSha256));
   assert.equal(replaced.record.files.length, 3);
@@ -285,7 +312,7 @@ try {
   await page.getByTestId('io-spec-json').fill(JSON.stringify(originalSpec));
   await settled();
   await waitForPersist((d) => d?.record.reviewSpecJson === JSON.stringify(originalSpec) && d.record.status === 'refused');
-  assert.equal(await page.getByTestId('io-create-project').isDisabled(), true);
+  assert.match(await page.locator('#project-creation-status').innerText(), /saved for review/);
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await waitForPersist((d) => d === null);
   {
@@ -304,7 +331,7 @@ try {
     await page.getByTestId('io-confirm-target-rows').click();
     await page.getByTestId('io-dataset-preview').waitFor({ timeout: 30000 });
     await settled();
-    assert.equal(await page.getByTestId('io-create-project').isDisabled(), true);
+    assert.match(await page.locator('#project-creation-status').innerText(), /saved for review/);
     assert.match(await page.getByTestId('io-create-refusal').textContent(), /Unreferenced files: extra.csv/);
     await page.getByRole('button', { name: 'Remove extra.csv', exact: true }).click();
     await settled();

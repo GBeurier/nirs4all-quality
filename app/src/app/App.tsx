@@ -1,5 +1,5 @@
 import { StepProgress, type StepProgressItem } from 'nirs4all-ui/lab';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { deriveStatus, STAGE_TONE } from '@/lib/status';
 import { useLang, useTr } from '@/i18n';
@@ -27,10 +27,11 @@ const STEP_DEFS: StepDef[] = [
 type View = { kind: 'projects' } | { kind: 'setup' } | { kind: 'workflow'; projectId: string; step: string };
 
 export default function App() {
-  const { state } = useLab();
+  const { state, hydrated } = useLab();
   const { lang, setLang } = useLang();
   const tr = useTr();
   const [view, setView] = useState<View>({ kind: 'projects' });
+  if (!hydrated) return <main role="status">Loading projects…</main>;
 
   return (
     <div className="min-h-screen n4-app-bg text-foreground">
@@ -97,6 +98,8 @@ function Workflow({ projectId, step, onStep, onExit }: {
   const tr = useTr();
   const project = state.projects.find((p) => p.id === projectId);
   const spectra = useProjectSpectra(projectId);
+  const mainRef = useRef<HTMLElement>(null);
+  useEffect(() => { mainRef.current?.focus(); }, [projectId]);
   const samples = state.samplesByProject[projectId] ?? [];
   const hasModel = !!state.modelByProject[projectId];
   if (!project) return <div className="p-6">{tr('Projet introuvable.', 'Project not found.')} <button className="text-primary underline" onClick={onExit}>{tr('Retour', 'Back')}</button></div>;
@@ -154,7 +157,7 @@ function Workflow({ projectId, step, onStep, onExit }: {
         />
         <button className="mt-4 px-2 text-xs text-muted-foreground transition hover:text-foreground" onClick={onExit}>{tr('← Tous les projets', '← All projects')}</button>
       </aside>
-      <main className="p-6">
+      <main ref={mainRef} tabIndex={-1} aria-label={project.name} className="p-6">
         {step === 'explore' && (canImportInitialDataset(state, projectId)
           ? <InitialDatasetImport key={projectId} projectId={projectId} />
           : <DatasetExplorer projectId={projectId} />)}

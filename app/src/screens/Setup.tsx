@@ -15,7 +15,7 @@ export function Setup({ onCancel, onCreated }: { onCancel: () => void; onCreated
   const upload = useDatasetImport(state.setupImportDraft?.record, (next) => {
     dispatch({ kind: 'set_setup_import_draft', draft: { projectId: id, record: next, name } });
   });
-  const { record, current, readingFiles, pendingReads, fileReadFailed, setError } = upload;
+  const { record, current, readingFiles, pendingReads, fileReadFailed } = upload;
   const [analyte, setAnalyte] = useState('');
   const [unit, setUnit] = useState('%');
   const [matrix, setMatrix] = useState('');
@@ -24,8 +24,12 @@ export function Setup({ onCancel, onCreated }: { onCancel: () => void; onCreated
   const [instrument, setInstrument] = useState('');
   const [budget, setBudget] = useState(15);
   const projection = useMemo(() => projectForLab(record, id, { retainTest: true }), [record, id]);
-  const emptyEligible = !record.files.length && !record.witness && !readingFiles && pendingReads.current === 0
-    && !state.setupImportDraft?.record.files.length && record.status !== 'pending' && !fileReadFailed;
+  const importsOnCreate = projection.ok && !fileReadFailed;
+  const creationNotice = readingFiles ? 'Reading the selected files…'
+    : fileReadFailed ? 'A file could not be read. You can retry the upload in the new project.'
+    : record.files.length > 0 && !importsOnCreate
+      ? 'The project will open with these files saved for review. Data can be imported once validation passes.'
+      : null;
 
   function cancel() {
     upload.stop();
@@ -34,12 +38,10 @@ export function Setup({ onCancel, onCreated }: { onCancel: () => void; onCreated
   }
 
   function create() {
-    if (readingFiles || pendingReads.current > 0 || fileReadFailed) return;
-    // Recheck the current record at the actual lab/store boundary.
-    const noInputs = !current.current.files.length && !current.current.witness
-      && !state.setupImportDraft?.record.files.length && current.current.status !== 'pending';
-    const projected = noInputs ? null : projectForLab(current.current, id, { retainTest: true });
-    if (projected && !projected.ok) { setError(projected.reasons.join(' ')); return; }
+    if (pendingReads.current > 0) return;
+    const dataset = current.current;
+    const checked = fileReadFailed || dataset.files.length === 0 ? null : projectForLab(dataset, id, { retainTest: true });
+    const projected = checked?.ok ? checked : null;
     const targetName = projected?.targetName ?? analyte;
     const project: Project = {
       id, name: name || `${targetName || 'Analyte'} — ${matrix || 'matrix'}`,
@@ -49,7 +51,8 @@ export function Setup({ onCancel, onCreated }: { onCancel: () => void; onCreated
     };
     upload.stop();
     dispatch({ kind: 'create_project', project, samples: projected?.samples ?? [],
-      ...(projected ? { spectra: projected.spectra, retainedImport: current.current } : {}) });
+      ...(projected ? { spectra: projected.spectra, retainedImport: dataset }
+        : dataset.files.length > 0 ? { importDraft: dataset } : {}) });
     onCreated(id);
   }
 
@@ -78,11 +81,12 @@ export function Setup({ onCancel, onCreated }: { onCancel: () => void; onCreated
         <ProjectDatasetInput upload={upload} projection={projection} />
       </div>
     </div>
-    <div className="mt-5 flex items-center gap-3">
+    <p id="project-creation-status" role="status" className="mt-4 text-sm text-muted-foreground">{creationNotice}</p>
+    <div className="mt-2 flex items-center gap-3">
       <button type="button" className="btn-primary" data-testid="io-create-project" onClick={create}
-        disabled={!emptyEligible && (readingFiles || fileReadFailed || !projection.ok)}
-        aria-describedby={record.files.length > 0 ? 'io-create-status' : undefined}>
-        {projection.ok && projection.retainedTestRows > 0 ? 'Create project from training samples' : 'Create project'}
+        disabled={readingFiles}
+        aria-describedby={creationNotice ? 'project-creation-status' : undefined}>
+        {importsOnCreate && projection.retainedTestRows > 0 ? 'Create project from training samples' : 'Create project'}
       </button>
       <button type="button" className="btn-outline" onClick={cancel}>Cancel</button>
     </div>
@@ -91,7 +95,9 @@ export function Setup({ onCancel, onCreated }: { onCancel: () => void; onCreated
 
 export function InitialDatasetImport({ projectId }: { projectId: string }) {
   const { state, dispatch } = useLab();
-  const upload = useDatasetImport();
+  const upload = useDatasetImport(state.initialImportDraftsByProject?.[projectId], (record) => {
+    dispatch({ kind: 'set_initial_import_draft', projectId, record });
+  });
   const { record, current, readingFiles, pendingReads, fileReadFailed, setError } = upload;
   const projection = useMemo(() => projectForLab(record, projectId, { retainTest: true }), [record, projectId]);
 
@@ -106,7 +112,9 @@ export function InitialDatasetImport({ projectId }: { projectId: string }) {
 
   return <section className="mx-auto max-w-2xl space-y-3">
     <h1 className="font-display text-2xl font-semibold">Import spectra</h1>
-    <p className="text-sm text-muted-foreground">This project is ready for its first dataset. Add reference values with the spectra or later.</p>
+    <p className="text-sm text-muted-foreground">{record.files.length > 0
+      ? 'Review the saved files to import the first dataset.'
+      : 'This project is ready for its first dataset. Add reference values with the spectra or later.'}</p>
     <ProjectDatasetInput upload={upload} projection={projection} />
     <button type="button" className="btn-primary" onClick={apply}
       disabled={readingFiles || fileReadFailed || !projection.ok}

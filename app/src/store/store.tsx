@@ -63,14 +63,16 @@ export interface LabState {
   calibByProject: Record<string, CalibrationState>;
   audit: AuditEntry[];
   importsByProject: Record<string, RetainedImport>;
+  initialImportDraftsByProject?: Record<string, RetainedImport>;
   /** `name` seeds the editable quick-drop project name; unrelated fields are untouched. */
   setupImportDraft: { projectId: string; record: RetainedImport; name?: string } | null;
 }
 
 export type LabAction =
   | { kind: 'restore_server_project'; snapshot: ProjectWorkspace; importedModel?: StoredModel }
-  | { kind: 'create_project'; project: Project; samples: Sample[]; spectra?: SpectraDataset; retainedImport?: RetainedImport }
+  | { kind: 'create_project'; project: Project; samples: Sample[]; spectra?: SpectraDataset; retainedImport?: RetainedImport; importDraft?: RetainedImport }
   | { kind: 'import_initial_dataset'; projectId: string; samples: Sample[]; spectra: SpectraDataset; targetName: string | null; retainedImport: RetainedImport }
+  | { kind: 'set_initial_import_draft'; projectId: string; record: RetainedImport }
   | { kind: 'set_setup_import_draft'; draft: LabState['setupImportDraft'] }
   | { kind: 'set_sample_status'; projectId: string; sampleIds: string[]; status: SampleStatus; justification?: string }
   | { kind: 'apply_reference_delta'; projectId: string; delta: ReferenceDelta }
@@ -109,9 +111,12 @@ function reducer(state: LabState, action: LabAction): LabState {
     case 'set_setup_import_draft':
       return { ...state, setupImportDraft: action.draft };
     case 'create_project': {
+      const { project, importDraft } = action;
+      if (state.projects.some((item) => item.id === project.id)) return state;
       return {
         ...state,
-        projects: [...state.projects, action.project],
+        projects: [...state.projects, project],
+        ...(importDraft ? { initialImportDraftsByProject: { ...state.initialImportDraftsByProject, [project.id]: importDraft } } : {}),
         importsByProject: action.retainedImport
           ? { ...state.importsByProject, [action.project.id]: action.retainedImport }
           : state.importsByProject,
@@ -124,19 +129,29 @@ function reducer(state: LabState, action: LabAction): LabState {
         audit: [
           ...state.audit,
           auditEntry(state, action.project.id, 'project_created', { name: action.project.name }),
-          auditEntry(state, action.project.id, 'samples_imported', { count: action.samples.length }),
+          ...(action.retainedImport ? [auditEntry(state, project.id, 'samples_imported', { count: action.samples.length })] : []),
         ],
       };
+    }
+    case 'set_initial_import_draft': {
+      if (!canImportInitialDataset(state, action.projectId)) return state;
+      const drafts = { ...state.initialImportDraftsByProject };
+      if (action.record.files.length > 0) drafts[action.projectId] = action.record;
+      else delete drafts[action.projectId];
+      return { ...state, initialImportDraftsByProject: drafts };
     }
     case 'import_initial_dataset': {
       const { projectId, samples, spectra, targetName, retainedImport } = action;
       if (!canImportInitialDataset(state, projectId)) return state;
+      const drafts = { ...state.initialImportDraftsByProject };
+      delete drafts[projectId];
       return {
         ...state,
         projects: state.projects.map((project) => project.id !== projectId ? project : {
           ...project, updatedAt: nowIso(), method: { ...project.method, target: project.method.target || targetName || '' },
         }),
         importsByProject: { ...state.importsByProject, [projectId]: retainedImport },
+        initialImportDraftsByProject: drafts,
         samplesByProject: { ...state.samplesByProject, [projectId]: samples },
         spectraByProject: { ...state.spectraByProject, [projectId]: spectra },
         audit: [...state.audit, auditEntry(state, projectId, 'samples_imported', { count: samples.length })],
