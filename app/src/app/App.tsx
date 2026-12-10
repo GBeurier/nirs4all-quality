@@ -3,9 +3,9 @@ import { useState } from 'react';
 
 import { deriveStatus, STAGE_TONE } from '@/lib/status';
 import { useLang, useTr } from '@/i18n';
-import { useLab, useProjectSpectra } from '@/store/store';
+import { canImportInitialDataset, useLab, useProjectSpectra } from '@/store/store';
 import { Projects } from '@/screens/Projects';
-import { Setup } from '@/screens/Setup';
+import { InitialDatasetImport, Setup } from '@/screens/Setup';
 import { DatasetExplorer } from '@/screens/DatasetExplorer';
 import { Health } from '@/screens/Health';
 import { SelectHplc } from '@/screens/SelectHplc';
@@ -155,7 +155,9 @@ function Workflow({ projectId, step, onStep, onExit }: {
         <button className="mt-4 px-2 text-xs text-muted-foreground transition hover:text-foreground" onClick={onExit}>{tr('← Tous les projets', '← All projects')}</button>
       </aside>
       <main className="p-6">
-        {step === 'explore' && <DatasetExplorer projectId={projectId} />}
+        {step === 'explore' && (canImportInitialDataset(state, projectId)
+          ? <InitialDatasetImport key={projectId} projectId={projectId} />
+          : <DatasetExplorer projectId={projectId} />)}
         {step === 'health' && <Health projectId={projectId} />}
         {step === 'select' && <SelectHplc projectId={projectId} />}
         {step === 'calibrate' && <Calibrate projectId={projectId} onPredict={() => onStep('predict')} />}

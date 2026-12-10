@@ -128,8 +128,10 @@ try {
   await page.locator('input[type=file]').first().setInputFiles(quickFile);
   await page.getByTestId('quali-setup-import').waitFor();
   await settled();
-  await page.getByText('Review IO specification and column roles', { exact: true }).click();
-  await page.getByTestId('io-spec-json').fill(JSON.stringify(quickSpec));
+  assert.equal(await page.getByTestId('io-create-project').isDisabled(), true, 'the inferred roles need correction');
+  await page.getByRole('combobox', { name: 'Reference column (y)', exact: true }).selectOption({ label: 'protein' });
+  await page.getByRole('combobox', { name: 'Spectral axis unit', exact: true }).selectOption('nm');
+  await page.getByRole('button', { name: 'Apply column roles', exact: true }).click();
   await settled();
   await page.getByLabel('Project name', { exact: true }).fill('Quick-start reviewed');
   const configured = await waitForPersist((saved) => saved?.name === 'Quick-start reviewed' && saved.record.status === 'ready');
@@ -137,7 +139,10 @@ try {
   await page.waitForSelector('[data-step-id="explore"]');
   const quickCreated = await waitForState((state) => Object.hasOwn(state.importsByProject, configured.projectId));
   assert.equal(quickCreated.projects.find((project) => project.id === configured.projectId).name, 'Quick-start reviewed');
-  assert.equal(quickCreated.samplesByProject[configured.projectId].length, 6);
+  assert.deepEqual(quickCreated.samplesByProject[configured.projectId].map((sample) => [sample.id, sample.reference.value]),
+    [['quick-a', 2], ['quick-b', 3], ['quick-c', 4], ['quick-d', 5], ['quick-e', 6], ['quick-f', 7]]);
+  assert.deepEqual(quickCreated.spectraByProject[configured.projectId].axis, [1000, 1100, 1200]);
+  assert.deepEqual(quickCreated.spectraByProject[configured.projectId].samples[0].reps[0].values, [1, 2, 3]);
 
   // Predict and Maintenance expose the same real IO review; no model fit.
   await page.locator('[data-step-id="predict"]').click();
@@ -196,6 +201,29 @@ try {
   assert.equal(Object.hasOwn(emptyState.importsByProject, emptyProject.id), false);
   assert.equal(emptyState.setupImportDraft, null);
   await page.reload({ waitUntil: 'load' });
+  await page.getByRole('button', { name: /Empty amendment project/ }).click();
+  await page.getByRole('heading', { name: 'Import spectra', exact: true }).waitFor();
+  const spectraOnly = { name: 'spectra-only.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('sample_id,1000,1100,1200\nlate-a,1,2,3\nlate-b,2,3,4\nlate-c,3,5,6') };
+  await page.locator('main input[type=file]').setInputFiles(spectraOnly);
+  await settled();
+  await page.getByRole('combobox', { name: 'Reference column (y)', exact: true }).selectOption({ label: 'No reference column' });
+  await page.getByRole('combobox', { name: 'Spectral axis unit', exact: true }).selectOption('nm');
+  await page.getByRole('button', { name: 'Apply column roles', exact: true }).click();
+  await settled();
+  await page.getByRole('button', { name: 'Import dataset', exact: true }).click();
+  await page.getByRole('button', { name: /^(Add y|Ajouter y)$/ }).waitFor();
+  const populated = await waitForState((s) => Object.hasOwn(s.importsByProject, emptyProject.id));
+  assert.equal(populated.projects.length, emptyState.projects.length);
+  assert.equal(populated.projects.find((p) => p.id === emptyProject.id).method.target, 'Free-text analyte');
+  assert.deepEqual(populated.samplesByProject[emptyProject.id].map((sample) => [sample.id, sample.reference]),
+    [['late-a', null], ['late-b', null], ['late-c', null]]);
+  assert.deepEqual(populated.spectraByProject[emptyProject.id].axis, [1000, 1100, 1200]);
+  assert.equal(populated.audit.filter((entry) => entry.projectId === emptyProject.id && entry.action === 'project_created').length, 1);
+  await page.reload({ waitUntil: 'load' });
+  await page.getByRole('button', { name: /Empty amendment project/ }).click();
+  await page.getByRole('button', { name: /^(Add y|Ajouter y)$/ }).waitFor();
+  await page.locator('header button').first().click();
   await openSetup();
   await page.locator('input[type=file]').first().setInputFiles({ name: 'unreadable.csv', mimeType: 'text/csv', buffer: Buffer.from('not a numerical dataset') });
   await settled();

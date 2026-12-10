@@ -5,7 +5,7 @@ import 'nirs4all-ui/assets/datasetBuilder.css';
 import 'nirs4all-ui/browser/styles.css';
 
 import {
-  confirmProposal, confirmTargetRows, emptyImport, errorMessage, invalidateImport, objectFields, readImportFiles, replaceBindings,
+  combinedTableReview, confirmProposal, confirmTargetRows, emptyImport, errorMessage, invalidateImport, objectFields, readImportFiles, replaceBindings,
   previewRows, previewView, proposalViews, startImportWorker, undoProposal,
   type ImportWorkerRequest, type ImportWorkerResponse, type LabProjection, type MappingContext, type RetainedImport,
 } from '@/lib/ioImport';
@@ -88,10 +88,11 @@ export function ImportBindings({ record, onRemove }: { record: RetainedImport; o
   </ul>;
 }
 
-export function DatasetConfig({ record, onChange, readingFiles, projection }: {
+export function DatasetConfig({ record, onChange, readingFiles, projection, projectSetup = false }: {
   record: RetainedImport;
   readingFiles: boolean;
   projection: LabProjection;
+  projectSetup?: boolean;
   onChange: (record: RetainedImport, expectedRevision: number) => void;
 }) {
   const worker = useRef<Worker | null>(null);
@@ -132,6 +133,8 @@ export function DatasetConfig({ record, onChange, readingFiles, projection }: {
 
   const busy = readingFiles || record.status === 'pending';
   const view = previewView(record);
+  const tableReview = projectSetup && !projection.ok && !record.diagnostics.some((entry) => entry.phase === 'runtime' || entry.phase === 'proposal')
+    ? combinedTableReview(record) : null;
   const taskProposal = !projection.ok && projection.requiresRegression
     ? record.proposal?.proposals.find((proposal) => proposal.kind === 'task_type' && proposal.target === 'dataset')
     : undefined;
@@ -152,6 +155,8 @@ export function DatasetConfig({ record, onChange, readingFiles, projection }: {
 
   return <section className="mt-3 space-y-3 rounded-lg border border-border p-3" data-testid="io-import-review" aria-busy={busy}>
     {busy && <p role="status">Reviewing the current files with IO…</p>}
+    {tableReview && <CombinedTableFields key={record.files[0]?.bindingId}
+      review={tableReview} busy={busy} onApply={(next) => onChange(next, record.revision)} />}
     <details>
       <summary className="cursor-pointer text-sm font-medium">Review IO proposals</summary>
       <div className="n4ui-b-root mt-3">
@@ -214,6 +219,40 @@ export function DatasetConfig({ record, onChange, readingFiles, projection }: {
     {taskProposal && <button type="button" className="btn-outline" disabled={busy}
       onClick={() => onChange(confirmProposal(record, taskProposal, 'regression'), record.revision)}>Confirm regression</button>}
   </section>;
+}
+
+function CombinedTableFields({ review, busy, onApply }: {
+  review: NonNullable<ReturnType<typeof combinedTableReview>>;
+  busy: boolean;
+  onApply: (next: RetainedImport) => void;
+}) {
+  const [referenceChoice, setReferenceChoice] = useState('');
+  const [unit, setUnit] = useState('');
+  const target = referenceChoice === 'none' ? null : review.columns.find((name) => `column:${name}` === referenceChoice);
+  return <fieldset className="space-y-2 rounded-md border border-border p-3" disabled={busy}>
+    <legend className="px-1 text-sm font-medium">Spectral columns and reference</legend>
+    <p className="text-xs">Choose the reference column and the unit of the spectral headers. IO will check the remaining measurement columns as spectra.</p>
+    <div className="grid gap-2 sm:grid-cols-2">
+      <label className="block text-xs">Reference column (y)
+        <select className="input mt-1" value={referenceChoice} onChange={(e) => setReferenceChoice(e.target.value)}>
+          <option value="">Choose a column</option>
+          <option value="none">No reference column</option>
+          {review.columns.map((name) => <option key={name} value={`column:${name}`}>{name}</option>)}
+        </select>
+      </label>
+      <label className="block text-xs">Spectral axis unit
+        <select className="input mt-1" value={unit} onChange={(e) => setUnit(e.target.value)}>
+          <option value="">Choose the unit</option>
+          <option value="nm">Wavelength (nm)</option>
+          <option value="cm-1">Wavenumber (cm⁻¹)</option>
+          <option value="none">Unit unknown</option>
+        </select>
+      </label>
+    </div>
+    <button type="button" className="btn-outline" disabled={!unit || target === undefined
+      || (target !== null && review.columns.length === 1)}
+      onClick={() => { if (target !== undefined) onApply(review.roleSpec(target, unit)); }}>Apply column roles</button>
+  </fieldset>;
 }
 
 function TargetMapping({ context, record, busy, onConfirm, onUndo }: {

@@ -70,6 +70,7 @@ export interface LabState {
 export type LabAction =
   | { kind: 'restore_server_project'; snapshot: ProjectWorkspace; importedModel?: StoredModel }
   | { kind: 'create_project'; project: Project; samples: Sample[]; spectra?: SpectraDataset; retainedImport?: RetainedImport }
+  | { kind: 'import_initial_dataset'; projectId: string; samples: Sample[]; spectra: SpectraDataset; targetName: string | null; retainedImport: RetainedImport }
   | { kind: 'set_setup_import_draft'; draft: LabState['setupImportDraft'] }
   | { kind: 'set_sample_status'; projectId: string; sampleIds: string[]; status: SampleStatus; justification?: string }
   | { kind: 'apply_reference_delta'; projectId: string; delta: ReferenceDelta }
@@ -92,6 +93,13 @@ function auditEntry(state: LabState, projectId: string, action: AuditEntry['acti
     ...(justification ? { justification } : {}),
     ...(detail ? { detail } : {}),
   };
+}
+
+export function canImportInitialDataset(state: LabState, projectId: string): boolean {
+  const project = state.projects.find((item) => item.id === projectId);
+  return !!project && !project.activeModelVersionId && !state.modelByProject[projectId]
+    && !state.importsByProject[projectId] && !state.samplesByProject[projectId]?.length
+    && !state.spectraByProject[projectId]?.samples.length;
 }
 
 function reducer(state: LabState, action: LabAction): LabState {
@@ -118,6 +126,20 @@ function reducer(state: LabState, action: LabAction): LabState {
           auditEntry(state, action.project.id, 'project_created', { name: action.project.name }),
           auditEntry(state, action.project.id, 'samples_imported', { count: action.samples.length }),
         ],
+      };
+    }
+    case 'import_initial_dataset': {
+      const { projectId, samples, spectra, targetName, retainedImport } = action;
+      if (!canImportInitialDataset(state, projectId)) return state;
+      return {
+        ...state,
+        projects: state.projects.map((project) => project.id !== projectId ? project : {
+          ...project, updatedAt: nowIso(), method: { ...project.method, target: project.method.target || targetName || '' },
+        }),
+        importsByProject: { ...state.importsByProject, [projectId]: retainedImport },
+        samplesByProject: { ...state.samplesByProject, [projectId]: samples },
+        spectraByProject: { ...state.spectraByProject, [projectId]: spectra },
+        audit: [...state.audit, auditEntry(state, projectId, 'samples_imported', { count: samples.length })],
       };
     }
     case 'set_sample_status': {

@@ -248,6 +248,49 @@ export function confirmProposal(record: RetainedImport, proposal: Proposal, valu
   return invalidateImport({ ...record, confirmed: [...confirmed, { kind: proposal.kind, target: proposal.target, value, status: 'confirmed' }] });
 }
 
+/** Expose IO's named columns in source order for a simple combined table. */
+export function combinedTableReview(record: RetainedImport) {
+  const [file] = record.files;
+  if (!file || record.files.length !== 1 || !record.proposal) return null;
+  let spec: Record<string, unknown>;
+  try { spec = readSpec(record.reviewSpecJson); }
+  catch { return null; }
+  const allSources = sources(spec);
+  const source = allSources[0];
+  if (allSources.length !== 1 || source?.input !== file.name || source.role !== 'mixed') return null;
+  const rules = items(source.columns).map(objectFields);
+  const assigned = rules.filter((rule) => rule?.role === 'features' || rule?.role === 'targets');
+  if (assigned.some((rule) => !Array.isArray(rule?.select)
+    || rule.select.some((column) => typeof column !== 'string')
+    || Object.keys(rule).some((key) => key !== 'role' && key !== 'select'))) return null;
+  const selected = new Set(assigned.flatMap((rule) => strings(rule?.select)));
+  const profile = record.proposal.plan.columns.map(objectFields).find((entry) => entry?.ref === file.name);
+  const columns = items(profile?.column_roles).flatMap((value) => {
+    const name = objectFields(value)?.col;
+    return typeof name === 'string' && selected.has(name) ? [name] : [];
+  });
+  if (!columns.length || columns.length !== selected.size) return null;
+  return {
+    columns,
+    roleSpec(target: string | null, unit: string): RetainedImport {
+      const features = columns.filter((name) => name !== target);
+      const reviewed = {
+        ...spec, task_type: 'regression',
+        sources: [{
+          ...source,
+          params: { ...objectFields(source.params), header_unit: unit },
+          columns: [
+            ...rules.filter((rule) => !assigned.includes(rule)),
+            { role: 'features', select: features },
+            ...(target === null ? [] : [{ role: 'targets', select: [target] }]),
+          ],
+        }],
+      };
+      return invalidateImport({ ...record, reviewSpecJson: JSON.stringify(reviewed), specEdited: true });
+    },
+  };
+}
+
 export function undoProposal(record: RetainedImport, kind: string, target: string): RetainedImport {
   return invalidateImport({ ...record, confirmed: record.confirmed.filter((c) => c.kind !== kind || c.target !== target) });
 }

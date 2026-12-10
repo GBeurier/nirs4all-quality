@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import type { Project } from '@/domain/model';
 import { newId, nowIso } from '@/lib/ids';
 import { projectForLab } from '@/lib/ioImport';
-import { useLab } from '@/store/store';
+import { canImportInitialDataset, useLab } from '@/store/store';
 import { DatasetConfig, ImportBindings, useDatasetImport } from '@/ui/DatasetConfig';
 import { Dropzone } from '@/ui/Dropzone';
 
@@ -15,7 +15,7 @@ export function Setup({ onCancel, onCreated }: { onCancel: () => void; onCreated
   const upload = useDatasetImport(state.setupImportDraft?.record, (next) => {
     dispatch({ kind: 'set_setup_import_draft', draft: { projectId: id, record: next, name } });
   });
-  const { record, current, readingFiles, pendingReads, fileReadFailed, error, setError, notice, updateRecord, onFiles } = upload;
+  const { record, current, readingFiles, pendingReads, fileReadFailed, setError } = upload;
   const [analyte, setAnalyte] = useState('');
   const [unit, setUnit] = useState('%');
   const [matrix, setMatrix] = useState('');
@@ -55,7 +55,7 @@ export function Setup({ onCancel, onCreated }: { onCancel: () => void; onCreated
 
   return <div className="mx-auto max-w-2xl p-6" data-testid="quali-setup-import">
     <h1 className="mb-1 font-display text-2xl font-semibold tracking-tight">New project</h1>
-    <p className="mb-6 text-sm text-muted-foreground">Describe the analytical method, then review the dataset with IO. Refused imports remain saved as a Setup draft.</p>
+    <p className="mb-6 text-sm text-muted-foreground">Describe the analytical method. You can import spectra now or after creating the project.</p>
     <div className="space-y-4 card p-5">
       <Field label="Project name"><input className="input" value={name} onChange={(e) => {
         setName(e.target.value);
@@ -75,11 +75,7 @@ export function Setup({ onCancel, onCreated }: { onCancel: () => void; onCreated
       </Field>
       <div className="border-t border-border pt-4">
         <div className="mb-2 text-sm font-medium">Dataset</div>
-        <Dropzone onFiles={onFiles} multiple accept=".csv,.txt,.tsv" error={error || null} privacy
-          title="Drop X (spectra), y (target) and metadata" hint="Drop files together or in successive batches. A same-name file replaces its previous binding." />
-        {notice && <p className="mt-2 text-xs" role="status" data-testid="io-binding-notice">{notice}</p>}
-        <ImportBindings record={record} onRemove={upload.removeFile} />
-        {(record.files.length > 0 || readingFiles) && <DatasetConfig record={record} onChange={updateRecord} readingFiles={readingFiles} projection={projection} />}
+        <ProjectDatasetInput upload={upload} projection={projection} />
       </div>
     </div>
     <div className="mt-5 flex items-center gap-3">
@@ -91,6 +87,46 @@ export function Setup({ onCancel, onCreated }: { onCancel: () => void; onCreated
       <button type="button" className="btn-outline" onClick={cancel}>Cancel</button>
     </div>
   </div>;
+}
+
+export function InitialDatasetImport({ projectId }: { projectId: string }) {
+  const { state, dispatch } = useLab();
+  const upload = useDatasetImport();
+  const { record, current, readingFiles, pendingReads, fileReadFailed, setError } = upload;
+  const projection = useMemo(() => projectForLab(record, projectId, { retainTest: true }), [record, projectId]);
+
+  function apply() {
+    if (pendingReads.current > 0 || fileReadFailed || !canImportInitialDataset(state, projectId)) return;
+    const retainedImport = current.current;
+    const projected = projectForLab(retainedImport, projectId, { retainTest: true });
+    if (!projected.ok) { setError(projected.reasons.join(' ')); return; }
+    dispatch({ kind: 'import_initial_dataset', projectId, samples: projected.samples, spectra: projected.spectra,
+      targetName: projected.targetName, retainedImport });
+  }
+
+  return <section className="mx-auto max-w-2xl space-y-3">
+    <h1 className="font-display text-2xl font-semibold">Import spectra</h1>
+    <p className="text-sm text-muted-foreground">This project is ready for its first dataset. Add reference values with the spectra or later.</p>
+    <ProjectDatasetInput upload={upload} projection={projection} />
+    <button type="button" className="btn-primary" onClick={apply}
+      disabled={readingFiles || fileReadFailed || !projection.ok}
+      aria-describedby={record.files.length > 0 ? 'io-create-status' : undefined}>Import dataset</button>
+  </section>;
+}
+
+function ProjectDatasetInput({ upload, projection }: {
+  upload: ReturnType<typeof useDatasetImport>;
+  projection: ReturnType<typeof projectForLab>;
+}) {
+  const { record, readingFiles, error, notice, updateRecord, onFiles, removeFile } = upload;
+  return <>
+    <Dropzone onFiles={onFiles} multiple accept=".csv,.txt,.tsv" error={error || null} privacy
+      title="Drop X (spectra), y (target) and metadata" hint="Drop files together or in successive batches. A same-name file replaces its previous binding." />
+    {notice && <p className="mt-2 text-xs" role="status" data-testid="io-binding-notice">{notice}</p>}
+    <ImportBindings record={record} onRemove={removeFile} />
+    {(record.files.length > 0 || readingFiles) && <DatasetConfig record={record} onChange={updateRecord}
+      readingFiles={readingFiles} projection={projection} projectSetup />}
+  </>;
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
