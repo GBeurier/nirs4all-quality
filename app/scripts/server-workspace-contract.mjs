@@ -35,7 +35,7 @@ try {
       if (modelFixture && id === 'dag-ml-data-wasm') return '\0real-workspace-dmd';
       if (modelFixture && id === '@nirs4all/datasets-wasm') return '\0real-workspace-datasets';
       if (modelFixture && id === '@nirs4all/methods') return { id: resolve(methodsRoot, 'index.js'), external: true };
-      if (modelFixture && id === 'dag-ml-wasm/n4m-controller') return { id: resolve(wasmRoot, 'dagml/n4m_controller.mjs'), external: true };
+      if (modelFixture && id === 'nirs4all/methods/n4m-controller') return { id: resolve(root, 'vendor/owners-current/core/src/methods/n4m_controller.mjs'), external: true };
     }, load(id) {
       const owner = id === '\0real-workspace-storage' ? storage
         : id === '\0real-workspace-dag' ? globalThis.__qualiWorkspaceDag

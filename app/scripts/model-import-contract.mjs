@@ -38,7 +38,7 @@ server = await createServer({ configFile: false, root, server: { middlewareMode:
     if (id === 'nirs4all' || id === storageFile) return nativeOwnerId(storageFile);
     if (id === 'dag-ml-wasm' || id === dagFile) return nativeOwnerId(dagFile);
     if (id === '@nirs4all/methods') return { id: resolve(methodsRoot, 'index.js'), external: true };
-    if (id === 'dag-ml-wasm/n4m-controller') return { id: resolve(wasmRoot, 'dagml/n4m_controller.mjs'), external: true };
+    if (id === 'nirs4all/methods/n4m-controller') return { id: resolve(root, 'vendor/owners-current/core/src/methods/n4m_controller.mjs'), external: true };
   }, load: nativeOwnerSource }],
 });
 const { importModelContainer, exportModelContainer, QUALI_HOST, qualiHostManifest } = await server.ssrLoadModule('/src/lib/modelIo.ts');

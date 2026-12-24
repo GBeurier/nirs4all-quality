@@ -23,7 +23,7 @@ const datasets = await import(pathToFileURL(datasetsFile));
 datasets.initSync({ module: await readFile(resolve(wasmRoot, 'datasets/nirs4all_datasets_wasm_bg.wasm')) });
 const methods = await import(pathToFileURL(resolve(methodsRoot, 'index.js')));
 await methods.loadModule();
-const controllerModule = await import(pathToFileURL(resolve(wasmRoot, 'dagml/n4m_controller.mjs')));
+const controllerModule = await import(pathToFileURL(resolve(root, 'vendor/owners-current/core/src/methods/n4m_controller.mjs')));
 const { N4mWasmRegressionController: Controller } = controllerModule;
 const oracleRoot = process.env.QUALI_PLS_ORACLE_CORE_ROOT;
 const oracleMethodsRoot = process.env.QUALI_PLS_ORACLE_METHODS_ROOT;
@@ -45,7 +45,7 @@ const storage = await import(pathToFileURL(coreStorageFile));
 const NATIVE_OWNER_PREFIX = '\0quali-native-owner:';
 const nativeOwnerFiles = new Map([
   [dagFile, 'dag'], [dmdFile, 'dmd'], [datasetsFile, 'datasets'], [resolve(methodsRoot, 'index.js'), 'methods'],
-  [resolve(wasmRoot, 'dagml/n4m_controller.mjs'), 'controller'], [coreStorageFile, 'storage'],
+  [resolve(root, 'vendor/owners-current/core/src/methods/n4m_controller.mjs'), 'controller'], [coreStorageFile, 'storage'],
 ]);
 globalThis.__qualiPlsNativeOwners = { dag, dmd, datasets, methods, controller: controllerModule, storage };
 const nativeOwnerId = file => NATIVE_OWNER_PREFIX + nativeOwnerFiles.get(file);
@@ -77,7 +77,7 @@ const server = await createServer({ configFile: false, root, server: { middlewar
       if (id === 'dag-ml-data-wasm') return nativeOwnerId(dmdFile);
       if (id === '@nirs4all/datasets-wasm') return nativeOwnerId(datasetsFile);
       if (id === dagFile || id === '@nirs4all/methods') return nativeOwnerId(id === dagFile ? dagFile : resolve(methodsRoot, 'index.js'));
-      if (id === 'dag-ml-wasm/n4m-controller') return nativeOwnerId(resolve(wasmRoot, 'dagml/n4m_controller.mjs'));
+      if (id === 'nirs4all/methods/n4m-controller') return nativeOwnerId(resolve(root, 'vendor/owners-current/core/src/methods/n4m_controller.mjs'));
     },
     transform(source, id) {
       if (id.endsWith('/engine/testing/oracle/wasmEngine.ts')) return source.replace("from 'nirs4all'", "from 'virtual:pinned-core-test-oracle'");
@@ -133,7 +133,7 @@ async function createFreshHost() {
       if (id === '@nirs4all/datasets-wasm') return nativeOwnerId(datasetsFile);
       if (id === 'dag-ml-wasm') return nativeOwnerId(dagFile);
       if (id === '@nirs4all/methods') return nativeOwnerId(resolve(methodsRoot, 'index.js'));
-      if (id === 'dag-ml-wasm/n4m-controller') return nativeOwnerId(resolve(wasmRoot, 'dagml/n4m_controller.mjs'));
+      if (id === 'nirs4all/methods/n4m-controller') return nativeOwnerId(resolve(root, 'vendor/owners-current/core/src/methods/n4m_controller.mjs'));
     }, load: nativeOwnerSource }],
   });
   return { async importModelContainer(source) {

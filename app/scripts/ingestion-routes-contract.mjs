@@ -30,7 +30,7 @@ const server = await createServer({
     '@quali/io-import-numeric': resolve(ioRoot, 'numeric-wire.mjs'),
     'dag-ml-data-wasm': resolve(wasmRoot, 'dagml-data/dag_ml_data_wasm.js'),
     '@nirs4all/datasets-wasm': resolve(wasmRoot, 'datasets/nirs4all_datasets_wasm.js'),
-    'dag-ml-wasm/n4m-controller': resolve(wasmRoot, 'dagml/n4m_controller.mjs'),
+    'nirs4all/methods/n4m-controller': resolve(root, 'vendor/owners-current/core/src/methods/n4m_controller.mjs'),
   } },
   plugins: [{ name: 'initialized-route-owners', enforce: 'pre',
     resolveId(id) {

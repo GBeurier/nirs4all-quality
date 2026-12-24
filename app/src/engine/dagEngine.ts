@@ -26,8 +26,8 @@ const requestId = (profile: BankProfile) => `quali:${profile.model}:x`;
 const json = JSON.stringify;
 type Dag = typeof import('dag-ml-wasm');
 type FeatureDataset = Omit<MaterializedDataset, 'y'> & { y?: Float64Array };
-type Controller = InstanceType<typeof import('dag-ml-wasm/n4m-controller')['N4mWasmRegressionController']>;
-type ControllerOperators = import('dag-ml-wasm/n4m-controller').MethodsRegressionControllerOptions['operators'];
+type Controller = InstanceType<typeof import('nirs4all/methods/n4m-controller')['N4mWasmRegressionController']>;
+type ControllerOperators = import('nirs4all/methods/n4m-controller').MethodsRegressionControllerOptions['operators'];
 interface OwnerGraph {
   nodes: { id: string; operator: ControllerOperators[string]; params: Record<string, unknown>; [key: string]: unknown }[];
   [key: string]: unknown;
@@ -58,10 +58,10 @@ export interface DagRidgeState {
   deploymentScope: 'all_labelled'; trainingSampleIds: string[];
 }
 export type DagOwnerState = DagPlsState | DagRidgeState;
-let owners: Promise<{ dag: Dag; methods: typeof import('@nirs4all/methods'); Controller: typeof import('dag-ml-wasm/n4m-controller')['N4mWasmRegressionController'] } & Awaited<ReturnType<typeof loadDataOwners>>> | undefined;
+let owners: Promise<{ dag: Dag; methods: typeof import('@nirs4all/methods'); Controller: typeof import('nirs4all/methods/n4m-controller')['N4mWasmRegressionController'] } & Awaited<ReturnType<typeof loadDataOwners>>> | undefined;
 async function dependencies() {
   owners ??= (async () => {
-    const [dag, methods, adapter, data] = await Promise.all([loadDag(), import('@nirs4all/methods'), import('dag-ml-wasm/n4m-controller'), loadDataOwners()]);
+    const [dag, methods, adapter, data] = await Promise.all([loadDag(), import('@nirs4all/methods'), import('nirs4all/methods/n4m-controller'), loadDataOwners()]);
     await methods.loadModule();
     assertMethodsRuntime(methods.version(), methods.abiVersion());
     return { dag, methods, Controller: adapter.N4mWasmRegressionController, ...data };
