@@ -1,6 +1,6 @@
 // Quali's bounded host profile in a real Core V1 storage container.
 // packageJson is inspected read-only and always transported as its exact string.
-import { openN4aContainer, writeN4aContainer, type N4aSource } from 'nirs4all';
+import { open_n4a_container, write_n4a_container, type N4aSource } from 'nirs4all';
 import type { FittedModel, SelectionPopulation } from '@/engine/port';
 import type { StoredModel, CalibrationState } from '@/store/store';
 import type { Method } from '@/domain/model';
@@ -104,7 +104,7 @@ function admitBundle(value: unknown): StoredModel {
   // Inspection never replaces, normalizes or serializes state.packageJson.
   const pkg = JSON.parse(state.packageJson);
   const graph = pkg?.effective_plan?.graph_plan?.graph;
-  requireValue(pkg?.schema_version === 1 && same(pkg.training_sample_ids, state.trainingSampleIds)
+  requireValue(pkg?.schema_version === 2 && same(pkg.training_sample_ids, state.trainingSampleIds)
     && Array.isArray(pkg.outputs) && pkg.outputs.length === 1 && pkg.outputs[0].output_id === state.outputId
     && record(graph) && Array.isArray(graph.nodes) && graph.nodes.length === 1
     && Array.isArray(graph.edges) && graph.edges.length === 0, 'Owner package bindings or graph differ from the qualified profile.');
@@ -168,15 +168,15 @@ export async function exportModelContainer(bundle: unknown): Promise<Uint8Array>
   dag.validate_initial_full_refit_package_json((admitted.model.state as { packageJson: string }).packageJson);
   const bytes = new TextEncoder().encode(JSON.stringify(bundle));
   const fingerprint = artifactDigest(bytes);
-  const { archiveBytes, receipt } = await writeN4aContainer(qualiHostManifest(fingerprint), [{ path: QUALI_HOST.path, bytes }]);
+  const { archive_bytes, receipt } = await write_n4a_container(qualiHostManifest(fingerprint), [{ path: QUALI_HOST.path, bytes }]);
   requireValue(receipt.members.length === 1 && receipt.members[0]?.path === QUALI_HOST.path
     && receipt.members[0]?.sha256 === fingerprint, 'Core receipt differs from the exact host payload; export discarded.');
-  return archiveBytes;
+  return archive_bytes;
 }
 
 export async function importModelContainer(source: N4aSource): Promise<{ model: StoredModel } | { error: string }> {
   try {
-    const container = await openN4aContainer(source); // Core physical/inventory admission first, once.
+    const container = await open_n4a_container(source); // Core physical/inventory admission first, once.
     try {
       const manifest = container.view().readability.manifest;
       const h = QUALI_HOST, artifact = manifest.artifacts?.[0], entry = manifest.entrypoints?.[0], member = manifest.members?.[0];
@@ -191,7 +191,7 @@ export async function importModelContainer(source: N4aSource): Promise<{ model: 
         && artifact.requirements === null && manifest.entrypoints?.length === 1
         && same(entry, { id: h.entrypoint, owner: h.owner, operation: h.operation, root_artifact: h.path,
           input_artifacts: [], required_features: [h.feature], requirements: null }), 'Readable container is not the supported Quali host-predict profile.');
-      const payload = await container.readMember(h.path);
+      const payload = await container.read_member(h.path);
       requireValue(payload, 'Missing verified Quali host member.');
       const model = admitBundle(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(payload)));
       const exact = (model.model.state as { packageJson: string }).packageJson;

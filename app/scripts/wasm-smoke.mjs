@@ -9,17 +9,17 @@ import { resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const { openN4aContainer, writeN4aContainer } = await import(pathToFileURL(resolve(root, 'vendor/owners-current/core/src/n4a.js')));
+const { open_n4a_container, write_n4a_container } = await import(pathToFileURL(resolve(root, 'vendor/owners-current/core/src/n4a.js')));
 assert.ok(process.env.SMOKE_MODEL, 'SMOKE_MODEL must be an already-produced qualified owner container; this smoke never trains');
 const original = new Uint8Array(await readFile(process.env.SMOKE_MODEL));
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const originalHash = hash(original);
-const opened = await openN4aContainer(original);
+const opened = await open_n4a_container(original);
 let bundle, manifest;
 try {
   manifest = opened.view().readability.manifest;
   assert.equal(manifest.artifacts[0].owner, 'nirs4all.quali-host');
-  bundle = JSON.parse(new TextDecoder().decode(await opened.readMember('host/bundle.json')));
+  bundle = JSON.parse(new TextDecoder().decode(await opened.read_member('host/bundle.json')));
 } finally { opened.close(); }
 assert.ok(['dag-ml-methods-pls', 'dag-ml-methods-ridge'].includes(bundle.model.state.backendId));
 const exactPackage = bundle.model.state.packageJson;
@@ -32,13 +32,13 @@ async function repack(payload) {
   const bytes = new TextEncoder().encode(JSON.stringify(payload)), fingerprint = hash(bytes);
   const nextManifest = structuredClone(manifest);
   nextManifest.artifacts[0].identity.fingerprint = fingerprint;
-  const written = await writeN4aContainer(nextManifest, [{ path: 'host/bundle.json', bytes }]);
+  const written = await write_n4a_container(nextManifest, [{ path: 'host/bundle.json', bytes }]);
   assert.equal(written.receipt.members[0].sha256, fingerprint);
-  return written.archiveBytes;
+  return written.archive_bytes;
 }
 const copy = await repack(bundle);
-const verify = await openN4aContainer(copy);
-try { assert.equal(JSON.parse(new TextDecoder().decode(await verify.readMember('host/bundle.json'))).model.state.packageJson, exactPackage); }
+const verify = await open_n4a_container(copy);
+try { assert.equal(JSON.parse(new TextDecoder().decode(await verify.read_member('host/bundle.json'))).model.state.packageJson, exactPackage); }
 finally { verify.close(); }
 if (process.env.SMOKE_EXPORT) {
   assert.notEqual(resolve(process.env.SMOKE_EXPORT), resolve(process.env.SMOKE_MODEL), 'export never overwrites the original');

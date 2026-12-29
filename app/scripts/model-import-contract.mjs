@@ -134,17 +134,17 @@ for (const alter of [
   manifest => ({ ...manifest, artifacts: manifest.artifacts.map(artifact => ({ ...artifact, owner: 'other.host', identity: { ...artifact.identity, owner: 'other.host' } })) }),
 ]) {
   const payload = new TextEncoder().encode(JSON.stringify({ schema: QUALI_HOST.schema, schema_version: 1 }));
-  const { archiveBytes } = await storage.writeN4aContainer(alter(qualiHostManifest(digest(payload))), [{ path: QUALI_HOST.path, bytes: payload }]);
-  assert.ok('error' in await importModelContainer(archiveBytes));
+  const { archive_bytes } = await storage.write_n4a_container(alter(qualiHostManifest(digest(payload))), [{ path: QUALI_HOST.path, bytes: payload }]);
+  assert.ok('error' in await importModelContainer(archive_bytes));
   cases++;
 }
 const fixture = process.argv[2] ?? process.env.QUALI_MODEL_FIXTURE;
 if (fixture) {
   // Root supplies an already-produced owner container. Loading/repackaging never fits.
   const bytes = new Uint8Array(await readFile(fixture)), before = digest(bytes);
-  const opened = await storage.openN4aContainer(bytes);
+  const opened = await storage.open_n4a_container(bytes);
   let original;
-  try { original = JSON.parse(new TextDecoder().decode(await opened.readMember(QUALI_HOST.path))); }
+  try { original = JSON.parse(new TextDecoder().decode(await opened.read_member(QUALI_HOST.path))); }
   finally { opened.close(); }
   const imported = await importModelContainer(new Blob([bytes]));
   assert.ok('model' in imported, `real exported owner model reopens: ${imported.error ?? ''}`);

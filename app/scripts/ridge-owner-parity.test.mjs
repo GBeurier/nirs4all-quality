@@ -286,8 +286,8 @@ test('Ridge all three D1 banks use one owner batch, native ordinal selection and
     await assert.rejects(() => exportProjectModel(activeState, activeProject.id), /no exact completed export provenance/);
     const bytes = await exportModelContainer(bundle);
     if (process.env.QUALI_MODEL_OUTPUT_DIR) await writeFile(resolve(process.env.QUALI_MODEL_OUTPUT_DIR, `${variant.id}-d1.n4a`), bytes, { flag: 'wx' });
-    const opened = await storage.openN4aContainer(bytes);
-    try { assert.deepEqual(opened.artifactMemberPaths(QUALI_HOST.path), [QUALI_HOST.path]); }
+    const opened = await storage.open_n4a_container(bytes);
+    try { assert.deepEqual(opened.artifact_member_paths(QUALI_HOST.path), [QUALI_HOST.path]); }
     finally { opened.close(); }
     const fresh = await createServer({ configFile: false, root, server: { middlewareMode: true, hmr: false, ws: false, watch: null },
       resolve: { alias: { '@': resolve(root, 'src') } }, optimizeDeps: { noDiscovery: true, include: [] },
@@ -315,9 +315,9 @@ test('Ridge all three D1 banks use one owner batch, native ordinal selection and
     const payload = new TextEncoder().encode(JSON.stringify(unqualified));
     const { createHash } = await import('node:crypto');
     const fingerprint = createHash('sha256').update(payload).digest('hex');
-    const invalid = await storage.writeN4aContainer(qualiHostManifest(fingerprint), [{ path: QUALI_HOST.path, bytes: payload }]);
+    const invalid = await storage.write_n4a_container(qualiHostManifest(fingerprint), [{ path: QUALI_HOST.path, bytes: payload }]);
     events.length = 0;
-    assert.ok('error' in await importModelContainer(invalid.archiveBytes));
+    assert.ok('error' in await importModelContainer(invalid.archive_bytes));
     assert.equal(events.length, 0, 'unqualified Ridge profile refused before DAG');
 
   }

@@ -73,7 +73,7 @@ try {
   Object.freeze(state.projects[0]); Object.freeze(state.importsByProject[id].assembled);
   const snapshot = api.selectProjectWorkspace(state, id, true);
   const blob = await api.exportProjectWorkspace(snapshot);
-  const digestView = await storage.openN4aContainer(blob);
+  const digestView = await storage.open_n4a_container(blob);
   let workspaceSha;
   try { workspaceSha = digestView.view().readability.container_sha256; }
   finally { digestView.close(); }
@@ -141,15 +141,15 @@ try {
   ]) assert.throws(() => api.admitProjectWorkspace(bad));
   await assert.rejects(() => api.importProjectWorkspace(new Blob([new TextEncoder().encode('{}')])));
   // A physically valid foreign attachment refuses at the host admission boundary.
-  const opened = await storage.openN4aContainer(blob);
+  const opened = await storage.open_n4a_container(blob);
   let manifest, members;
   try {
     manifest = structuredClone(opened.view().readability.manifest);
-    members = await Promise.all(manifest.members.map(async member => ({ path: member.path, bytes: await opened.readMember(member.path) })));
+    members = await Promise.all(manifest.members.map(async member => ({ path: member.path, bytes: await opened.read_member(member.path) })));
   } finally { opened.close(); }
   manifest.artifacts[0].content_type.version = 2;
-  const foreign = await storage.writeN4aContainer(manifest, members);
-  await assert.rejects(() => api.importProjectWorkspace(foreign.archiveBytes), /supported Quali workspace/);
+  const foreign = await storage.write_n4a_container(manifest, members);
+  await assert.rejects(() => api.importProjectWorkspace(foreign.archive_bytes), /supported Quali workspace/);
   const sha = 'b'.repeat(64), record = api.projectWorkspaceRecord('storage fixture', sha);
   assert.equal(api.workspaceArtifact(record), sha);
   assert.deepEqual(Object.keys(record.metadata).sort(), ['app', 'schema_version', 'workspace_artifact'].sort());

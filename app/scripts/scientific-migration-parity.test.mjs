@@ -120,8 +120,8 @@ function ownerBundle(result, selectedProfileId, ds) {
 async function existingBundle() {
   if (produced[0]) return structuredClone(produced[0].bundle);
   assert.ok(process.env.QUALI_MODEL_FIXTURE, 'Root supplies QUALI_MODEL_FIXTURE for isolated transport gates; no fresh fit');
-  const opened = await storage.openN4aContainer(new Uint8Array(await readFile(process.env.QUALI_MODEL_FIXTURE)));
-  try { return JSON.parse(new TextDecoder().decode(await opened.readMember(QUALI_HOST.path))); }
+  const opened = await storage.open_n4a_container(new Uint8Array(await readFile(process.env.QUALI_MODEL_FIXTURE)));
+  try { return JSON.parse(new TextDecoder().decode(await opened.read_member(QUALI_HOST.path))); }
   finally { opened.close(); }
 }
 async function createFreshHost() {
@@ -306,8 +306,8 @@ test('one owner call per bank: exact native RMSE, ordinal winner, greedy train-o
     const refitCallsBefore = apiEvents('execute_initial_full_refit_json').length;
     const bytes = await exportModelContainer(bundle);
     if (process.env.QUALI_MODEL_OUTPUT_DIR) await writeFile(resolve(process.env.QUALI_MODEL_OUTPUT_DIR, `${variant.id}-${fixture.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.n4a`), bytes, { flag: 'wx' });
-    const inventory = await storage.openN4aContainer(bytes);
-    try { assert.deepEqual(inventory.artifactMemberPaths(QUALI_HOST.path), [QUALI_HOST.path]); }
+    const inventory = await storage.open_n4a_container(bytes);
+    try { assert.deepEqual(inventory.artifact_member_paths(QUALI_HOST.path), [QUALI_HOST.path]); }
     finally { inventory.close(); }
     // Fresh host context, same real Core API and owner, no fresh fit.
     const fresh = await createFreshHost();
@@ -398,9 +398,9 @@ test('undefined owner reasons survive display, JSON model export/import and vali
   assert.equal(isOwnerReport(invalid), false, 'a diagnostic cannot be numeric and undefined');
   const contradictory = { ...bundle, ownerReport: invalid };
   const payload = new TextEncoder().encode(JSON.stringify(contradictory));
-  const physical = await storage.writeN4aContainer(qualiHostManifest(digest(payload)), [{ path: QUALI_HOST.path, bytes: payload }]);
+  const physical = await storage.write_n4a_container(qualiHostManifest(digest(payload)), [{ path: QUALI_HOST.path, bytes: payload }]);
   events.length = 0;
-  assert.ok('error' in await importModelContainer(physical.archiveBytes), 'a diagnostic cannot be numeric and undefined at the file boundary');
+  assert.ok('error' in await importModelContainer(physical.archive_bytes), 'a diagnostic cannot be numeric and undefined at the file boundary');
   assert.equal(events.length, 0);
 
   const { TrainingResults } = await load('screens/TrainingResults.tsx');
@@ -470,7 +470,7 @@ test('real Core transport refuses corruption, wrong declarations and unqualified
   const bundle = await existingBundle();
   async function physical(payload, changeManifest = manifest => manifest) {
     const bytes = new TextEncoder().encode(JSON.stringify(payload));
-    return (await storage.writeN4aContainer(changeManifest(qualiHostManifest(digest(bytes))), [{ path: QUALI_HOST.path, bytes }])).archiveBytes;
+    return (await storage.write_n4a_container(changeManifest(qualiHostManifest(digest(bytes))), [{ path: QUALI_HOST.path, bytes }])).archive_bytes;
   }
   const bytes = await exportModelContainer(bundle), corrupt = bytes.slice();
   corrupt[0] ^= 255;

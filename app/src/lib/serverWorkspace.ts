@@ -1,5 +1,5 @@
 // Host persistence only: IO, numerical execution and fitted state remain owner APIs.
-import { openN4aContainer, writeN4aContainer, type N4aSource } from 'nirs4all';
+import { open_n4a_container, write_n4a_container, type N4aSource } from 'nirs4all';
 import { packState, unpackState } from '@nirs4all/server-client/state';
 import type { WorkspaceSnapshot } from '@nirs4all/server-client';
 import type { LabState, StoredModel } from '@/store/store';
@@ -241,12 +241,12 @@ export async function exportProjectWorkspace(snapshot: ProjectWorkspace): Promis
       identity: { owner: h.owner, schema: h.schema, schema_version: h.version, fingerprint_profile: 'sha256.raw.v1', fingerprint },
       storage: { kind: 'embedded', root_member: h.path, member_paths: paths }, requirements: null }],
   };
-  const { archiveBytes } = await writeN4aContainer(manifest, members);
-  return new Blob([archiveBytes], { type: 'application/vnd.nirs4all.n4a' });
+  const { archive_bytes } = await write_n4a_container(manifest, members);
+  return new Blob([archive_bytes], { type: 'application/vnd.nirs4all.n4a' });
 }
 
 export async function importProjectWorkspace(source: N4aSource, expectedSha?: string): Promise<ProjectWorkspace> {
-  const container = await openN4aContainer(source);
+  const container = await open_n4a_container(source);
   try {
     const readability = container.view().readability;
     requireValue(expectedSha === undefined || /^[0-9a-f]{64}$/.test(expectedSha)
@@ -268,12 +268,12 @@ export async function importProjectWorkspace(source: N4aSource, expectedSha?: st
       && manifest.members?.length === paths.length
       && manifest.members.every((member: { path: string }) => paths.includes(member.path)),
     'Readable container is not the supported Quali workspace attachment profile.');
-    const document = await container.readMember(h.path);
+    const document = await container.read_member(h.path);
     requireValue(document && artifact.identity.fingerprint === artifactDigest(document), 'Invalid workspace document identity.');
     const accessed = new Set<string>([h.path]);
     const value = await unpackState(document, async path => {
       requireValue(paths.includes(path), 'Workspace references an undeclared member.');
-      const bytes = await container.readMember(path);
+      const bytes = await container.read_member(path);
       requireValue(bytes, 'Missing workspace member.');
       accessed.add(path);
       return bytes;

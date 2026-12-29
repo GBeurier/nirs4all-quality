@@ -105,8 +105,8 @@ function campaign(e: Envelope, profile: BankProfile, split: unknown = null, bank
 function controller(deps: Awaited<ReturnType<typeof dependencies>>, ds: FeatureDataset,
   operators: ControllerOperators, trainIds?: string[], validIds?: string[]): Controller {
   const indices = new Map(ds.sampleIds.map((id, i) => [id, i]));
-  return new deps.Controller({ controllerVersion: '1.1.0', methods: deps.methods, operators, digest: deps.hash, targetNames: [ds.targetName],
-    resolveFeatures: ({ view }) => {
+  return new deps.Controller({ controller_version: '1.1.0', methods: deps.methods, operators, digest: deps.hash, target_names: [ds.targetName],
+    resolve_features: ({ view }) => {
       if (view.partition === 'fold_train' || view.partition === 'full_train') {
         if (!trainIds) throw new Error('Prediction must never fit.');
         sameOrder(view.sample_ids, trainIds, view.partition);
@@ -118,17 +118,17 @@ function controller(deps: Awaited<ReturnType<typeof dependencies>>, ds: FeatureD
         if (index === undefined) throw new Error(`Unknown sample '${id}' in DAG view.`);
         data.set(ds.X.subarray(index * ds.nFeatures, (index + 1) * ds.nFeatures), row * ds.nFeatures);
       });
-      return { sampleIds: [...view.sample_ids], matrix: { data, rows: view.sample_ids.length, cols: ds.nFeatures } };
+      return { sample_ids: [...view.sample_ids], matrix: { data, rows: view.sample_ids.length, cols: ds.nFeatures } };
     },
-    resolveTargets: ({ sampleIds }) => {
+    resolve_targets: ({ sample_ids }) => {
       const target = ds.y;
       if (!trainIds || !target) throw new Error('Prediction cannot read targets.');
-      const data = Float64Array.from(sampleIds.map(id => {
+      const data = Float64Array.from(sample_ids.map(id => {
         const index = indices.get(id);
         if (index === undefined) throw new Error(`Unknown target '${id}'.`);
         return target[index]!;
       }));
-      return { sampleIds: [...sampleIds], matrix: { data, rows: sampleIds.length, cols: 1 } };
+      return { sample_ids: [...sample_ids], matrix: { data, rows: sample_ids.length, cols: 1 } };
     },
   });
 }
