@@ -1,21 +1,21 @@
 {
   "schema": "nirs4all.methods-runtime-notices.v1",
   "package": "@nirs4all/methods",
-  "version": "1.5.1",
+  "version": "1.11.0",
   "scope": "Exact upstream license and notice files accompanying the staged runtime; no numerical qualification claim.",
   "source": {
     "repository": "https://github.com/GBeurier/nirs4all-methods",
-    "commit": "25041f88bebb21a19748799c1681e138a3d55dfb",
-    "tree": "78ef29128ed21c2c38655235d8de7dcbc8c5e1c3",
-    "tag": "v1.5.1"
+    "commit": "936ffbbdb51cd3a0396040f57b9b39855d1947c2",
+    "tree": "0e2588b4e0edf03ac535020bb7f1856c9001fcd8",
+    "tag": "v1.11.0"
   },
   "archive": {
-    "metadata_url": "https://registry.npmjs.org/@nirs4all/methods/1.5.1",
-    "tarball_url": "https://registry.npmjs.org/@nirs4all/methods/-/methods-1.5.1.tgz",
-    "size": 2010945,
-    "sha256": "2fc930feba7f27f793573242f31ba6fd77207a03692b03786b78f9ea4b0b129d",
-    "sha1": "25d0e36eee796ccdd724c57681cd6e5d631e52c8",
-    "integrity": "sha512-/qox7z8t8cKHaXl6Dtq6M/wuJ7l9uyjQTZGIx0xNabtTdlZ62Ty851gbzdp+BV3laNLdYWWFTCDYW7JGkfRcPA=="
+    "metadata_url": "https://registry.npmjs.org/@nirs4all/methods/1.11.0",
+    "tarball_url": "https://registry.npmjs.org/@nirs4all/methods/-/methods-1.11.0.tgz",
+    "size": 2421477,
+    "sha256": "5e685d8c2379a580dfb8f29b23080e069ceffeacdcf8ea5a847ac35e8490b6ec",
+    "sha1": "5cf1f4d47fb5d0c55ea8801683084b43ca73afe4",
+    "integrity": "sha512-sBFGQbhTVKQeEsLJp+FuLuOe8CkqQnistLhcBk5DnskoTT2ZVvVfkWu2BG+S+K1Na8T5UXGNGGE2lZ3MeJ2z4w=="
   },
   "files": {
     "LICENSE": "d8a6cc31abc16b6748c7a21f21611f5a1ec33f67d22ca23d7da1c19b95496bee",
@@ -33,6 +33,6 @@
     "LICENSES/rfr-rapidjson.txt": "a140e5d46fe734a1c78f1a3c3ef207871dd75648be71fdda8e309b23ab8b1f32",
     "LICENSES/rfr.txt": "36b7da08b417f0378297391cf06b2c886739475d0d9b36263539fe424e2bc79a",
     "LICENSES/rust-standard-library.txt": "5b87c6cf33f65fa1a3093c03b106954cd38ec40f7d9a8d96c5ddc0df36617db0",
-    "THIRD_PARTY_LICENSES.md": "3da01033fea5f1efe31a5865693d294c7c378aad51d81f1e5dc9c07e668f752f"
+    "THIRD_PARTY_LICENSES.md": "43e117d52819134929208c28231056a72bbcd92bac09c0ae5311f9df3b7a96b8"
   }
 }

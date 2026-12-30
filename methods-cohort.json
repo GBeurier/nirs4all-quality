@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
   "package": "@nirs4all/methods",
-  "minimum_version": "1.5.0",
-  "runtime_version": "1.5.1+abi.2.24.0",
+  "minimum_version": "1.11.0",
+  "runtime_version": "1.11.0+abi.2.32.0",
   "abi": [
     2,
-    24,
+    32,
     0
   ],
   "delivery": "staged_artifact",
-  "wasm_sha256": "66d57fa3e43a8d15985f9131321de06f44e5bd94d69f7f5d0b9106c2c4bc9687",
-  "loader_sha256": "3b59ac1085f4ad5801f23ad1de8472e87f71c85c64b6872584feffc1964c955d",
+  "wasm_sha256": "ef924a969d6404d43dcdadf04da0232ac636e79d98188a2ede2a4140e0ccfc5e",
+  "loader_sha256": "75b36aa0ca35eabe0d7774af66ef37bcb4e8f8e21c30a892954e955a2a57e3b6",
   "publication_claimed": false
 }
