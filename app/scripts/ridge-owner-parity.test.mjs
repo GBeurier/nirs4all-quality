@@ -21,7 +21,6 @@ datasets.initSync({ module: await readFile(resolve(wasmRoot, 'datasets/nirs4all_
 const methods = await import(pathToFileURL(resolve(methodsRoot, 'index.js')));
 await methods.loadModule();
 const controllerModule = await import(pathToFileURL(resolve(root, 'vendor/owners-current/core/src/methods/n4m_controller.mjs')));
-const { N4mWasmRegressionController: Controller } = controllerModule;
 const coreStorageFile = resolve(root, 'vendor/owners-current/core/src/n4a.js');
 const storage = await import(pathToFileURL(coreStorageFile));
 
@@ -45,7 +44,15 @@ function nativeOwnerSource(id) {
       : `export const ${name} = owner[${JSON.stringify(name)}];`).join('\n');
 }
 const events = [];
-globalThis.__qualiRidgeOwnerEvents = events;
+globalThis.__qualiRidgeRecordCall = (api, call, args) => {
+  const probe = globalThis.__qualiRidgeCallbackProbe;
+  const text = call(...args.map(value => probe && typeof value === 'function'
+    ? (...callbackArgs) => probe(value, callbackArgs)
+    : value));
+  events.push({ api, args: args.filter(value => typeof value !== 'function'),
+    result: typeof text === 'string' ? JSON.parse(text) : null });
+  return text;
+};
 const server = await createServer({ configFile: false, root, server: { middlewareMode: true, hmr: false, ws: false, watch: null },
   resolve: { alias: { '@': resolve(root, 'src') } }, optimizeDeps: { noDiscovery: true, include: [] },
   plugins: [{ name: 'actual-ridge-owner-boundaries', enforce: 'pre',
@@ -75,11 +82,11 @@ const server = await createServer({ configFile: false, root, server: { middlewar
         'replay_initial_full_refit_json', 'score_regression_prediction_block_with_profile_json'];
       return `import * as real from ${JSON.stringify(dagFile)}; export default real.default;\n`
         + forwards.map(name => `export const ${name}=real.${name};`).join('\n')
-        + recorded.map(name => `export function ${name}(...args){const text=real.${name}(...args);globalThis.__qualiRidgeOwnerEvents.push({api:${JSON.stringify(name)},args:args.filter(value=>typeof value!=='function'),result:typeof text==='string'?JSON.parse(text):null});return text;}`).join('\n');
+        + recorded.map(name => `export function ${name}(...args){return globalThis.__qualiRidgeRecordCall(${JSON.stringify(name)},real.${name},args);}`).join('\n');
     },
   }],
 });
-after(async () => { delete globalThis.__qualiRidgeOwnerEvents; delete globalThis.__qualiRidgeNativeOwners; await server.close(); });
+after(async () => { delete globalThis.__qualiRidgeRecordCall; delete globalThis.__qualiRidgeNativeOwners; await server.close(); });
 const load = path => server.ssrLoadModule(`/src/${path}`);
 const { CALIB_VARIANTS, runVariant } = await load('engine/variants.ts');
 const { dagEngine, runRidgeBank, predictDagModel } = await load('engine/dagEngine.ts');
@@ -160,12 +167,12 @@ test('Ridge all three D1 banks use one owner batch, native ordinal selection and
     const trainIds = train.map(i => ds.sampleIds[i]), validIds = valid.map(i => ds.sampleIds[i]);
     const tasks = [], fits = [], splits = [];
     let callbackDepth = 0;
-    const invoke = Controller.prototype.invoke, fit = methods.RolePipeline.prototype.fit, split = methods.KennardStone.prototype.split;
-    Controller.prototype.invoke = function(id, text) {
+    const fit = methods.RolePipeline.prototype.fit, split = methods.KennardStone.prototype.split;
+    globalThis.__qualiRidgeCallbackProbe = function(callback, [id, text]) {
       const task = JSON.parse(text);
       if (!task.operation) tasks.push(task);
       callbackDepth++;
-      try { return invoke.call(this, id, text); } finally { callbackDepth--; }
+      try { return callback(id, text); } finally { callbackDepth--; }
     };
     methods.RolePipeline.prototype.fit = function(...args) {
       fits.push({ fromController: callbackDepth > 0, rows: args[0].rows });
@@ -179,7 +186,7 @@ test('Ridge all three D1 banks use one owner batch, native ordinal selection and
     let result;
     try { result = await runVariant(ds, variant, dagEngine); }
     finally {
-      Controller.prototype.invoke = invoke;
+      delete globalThis.__qualiRidgeCallbackProbe;
       methods.RolePipeline.prototype.fit = fit;
       methods.KennardStone.prototype.split = split;
     }
