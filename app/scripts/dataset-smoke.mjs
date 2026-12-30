@@ -207,10 +207,8 @@ try {
     buffer: Buffer.from('sample_id,1000,1100,1200\nlate-a,1,2,3\nlate-b,2,3,4\nlate-c,3,5,6') };
   await page.locator('main input[type=file]').setInputFiles(spectraOnly);
   await settled();
-  await page.getByRole('combobox', { name: 'Reference column (y)', exact: true }).selectOption({ label: 'No reference column' });
-  await page.getByRole('combobox', { name: 'Spectral axis unit', exact: true }).selectOption('nm');
-  await page.getByRole('button', { name: 'Apply column roles', exact: true }).click();
-  await settled();
+  await page.getByText('3 samples · 3 spectra · no reference target supplied. No observation identity is invented.', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('combobox', { name: 'Reference column (y)', exact: true }).count(), 0);
   await page.getByRole('button', { name: 'Import dataset', exact: true }).click();
   await page.getByRole('button', { name: /^(Add y|Ajouter y)$/ }).waitFor();
   const populated = await waitForState((s) => Object.hasOwn(s.importsByProject, emptyProject.id));
@@ -246,10 +244,8 @@ try {
   await page.getByRole('button', { name: 'Remove unreadable.csv', exact: true }).click();
   await page.locator('main input[type=file]').setInputFiles(spectraOnly);
   await settled();
-  await page.getByRole('combobox', { name: 'Reference column (y)', exact: true }).selectOption({ label: 'No reference column' });
-  await page.getByRole('combobox', { name: 'Spectral axis unit', exact: true }).selectOption('nm');
-  await page.getByRole('button', { name: 'Apply column roles', exact: true }).click();
-  await settled();
+  await page.getByText('3 samples · 3 spectra · no reference target supplied. No observation identity is invented.', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('combobox', { name: 'Reference column (y)', exact: true }).count(), 0);
   await page.getByRole('button', { name: 'Import dataset', exact: true }).click();
   const completed = await waitForState((state) => Object.hasOwn(state.importsByProject, deferredId));
   assert.equal(completed.projects.length, deferred.projects.length);

@@ -1,5 +1,5 @@
-// Root-pool gate, NOT EXECUTED by the author. Actual staged DAG/Methods and
-// named Core portable oracle; frozen historical JS regressions stay separate.
+// Compare the staged DAG and Methods against the pinned Core oracle.
+// The historical JavaScript regressions run separately.
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { readFile, writeFile, readdir } from 'node:fs/promises';
@@ -24,7 +24,6 @@ datasets.initSync({ module: await readFile(resolve(wasmRoot, 'datasets/nirs4all_
 const methods = await import(pathToFileURL(resolve(methodsRoot, 'index.js')));
 await methods.loadModule();
 const controllerModule = await import(pathToFileURL(resolve(root, 'vendor/owners-current/core/src/methods/n4m_controller.mjs')));
-const { N4mWasmRegressionController: Controller } = controllerModule;
 const oracleRoot = process.env.QUALI_PLS_ORACLE_CORE_ROOT;
 const oracleMethodsRoot = process.env.QUALI_PLS_ORACLE_METHODS_ROOT;
 assert.ok(oracleRoot && oracleMethodsRoot, 'Root must supply the frozen pre-count Core package and complete e63 Methods module; no current-owner substitution');
@@ -41,7 +40,7 @@ const coreStorageFile = resolve(root, 'vendor/owners-current/core/src/n4a.js');
 const storage = await import(pathToFileURL(coreStorageFile));
 
 // Test-only references to actual initialized native namespaces. Explicit exports
-// avoid SSR re-evaluation and preserve the real DAG default and prototype spies.
+// avoid SSR re-evaluation and preserve the real DAG default.
 const NATIVE_OWNER_PREFIX = '\0quali-native-owner:';
 const nativeOwnerFiles = new Map([
   [dagFile, 'dag'], [dmdFile, 'dmd'], [datasetsFile, 'datasets'], [resolve(methodsRoot, 'index.js'), 'methods'],
@@ -61,13 +60,23 @@ function nativeOwnerSource(id) {
 }
 const produced = [];
 const events = [];
-globalThis.__qualiOwnerEvents = events;
+// Observe the actual DAG callback, including when Vite imports another
+// instance of the controller class through the package subpath.
+let onTask;
+globalThis.__qualiPlsRecordCall = (api, call, args) => {
+  const text = call(...args.map(value => onTask && typeof value === 'function'
+    ? (id, task) => { onTask(JSON.parse(task)); return value(id, task); }
+    : value));
+  events.push({ api, args: args.filter(value => typeof value !== 'function'),
+    result: typeof text === 'string' ? JSON.parse(text) : null });
+  return text;
+};
 // Named historical adapter boundary forwards the actual pinned Core implementation.
 globalThis.__qualiPinnedCoreOracle = {
   runPortablePipeline: (source, data) => core.runPortablePipeline(source, data, { methods: oracleMethods }),
   predictPortablePipeline: (state, data) => core.predictPortablePipeline(state, data, { methods: oracleMethods }),
 };
-const server = await createServer({ configFile: false, root, server: { middlewareMode: true },
+const server = await createServer({ configFile: false, root, server: { middlewareMode: true, ws: false },
   resolve: { alias: { '@': resolve(root, 'src') } }, optimizeDeps: { noDiscovery: true, include: [] },
   plugins: [{ name: 'actual-owner-boundaries', enforce: 'pre',
     resolveId(id) {
@@ -93,11 +102,11 @@ const server = await createServer({ configFile: false, root, server: { middlewar
         'execute_initial_full_refit_json', 'replay_initial_full_refit_json'];
       return `import * as real from ${JSON.stringify(dagFile)}; export default real.default;\n`
         + forwards.map(name => `export const ${name}=real.${name};`).join('\n')
-        + recorded.map(name => `export function ${name}(...args){ const text=real.${name}(...args); globalThis.__qualiOwnerEvents.push({api:${JSON.stringify(name)},args:args.filter(value=>typeof value!=='function'),result:typeof text==='string'?JSON.parse(text):null});return text;}`).join('\n');
+        + recorded.map(name => `export function ${name}(...args){return globalThis.__qualiPlsRecordCall(${JSON.stringify(name)},real.${name},args);}`).join('\n');
     },
   }],
 });
-after(async () => { delete globalThis.__qualiOwnerEvents; delete globalThis.__qualiPinnedCoreOracle; delete globalThis.__qualiPlsNativeOwners; await server.close(); });
+after(async () => { delete globalThis.__qualiPlsRecordCall; delete globalThis.__qualiPinnedCoreOracle; delete globalThis.__qualiPlsNativeOwners; await server.close(); });
 const load = name => server.ssrLoadModule(`/src/${name}`);
 const { CALIB_VARIANTS, runVariant } = await load('engine/variants.ts');
 const { dagEngine, runPlsBank } = await load('engine/dagEngine.ts');
@@ -125,7 +134,7 @@ async function existingBundle() {
   finally { opened.close(); }
 }
 async function createFreshHost() {
-  const fresh = await createServer({ configFile: false, root, server: { middlewareMode: true },
+  const fresh = await createServer({ configFile: false, root, server: { middlewareMode: true, ws: false },
     resolve: { alias: { '@': resolve(root, 'src') } }, optimizeDeps: { noDiscovery: true, include: [] },
     plugins: [{ name: 'real-storage-and-owners', enforce: 'pre', resolveId(id) {
       if (id === 'nirs4all') return nativeOwnerId(coreStorageFile);
@@ -236,15 +245,11 @@ test('real DMD scopes retain declared IDs, masks and ordered source authority wi
 test('one owner call per bank: exact native RMSE, ordinal winner, greedy train-only REFIT and hydrated replay', async () => {
   for (const [fixture, ds] of await fixtures()) for (const variant of CALIB_VARIANTS.filter(v => v.spec.kind === 'wasm_pls_screen')) {
     events.length = 0;
-    const context = `${fixture}: ${variant.id}`, calls = [], invoke = Controller.prototype.invoke;
-    Controller.prototype.invoke = function(id, text) {
-      const task = JSON.parse(text);
-      if (!task.operation) calls.push(task);
-      return invoke.call(this, id, text);
-    };
+    const context = `${fixture}: ${variant.id}`, calls = [];
+    onTask = task => { if (!task.operation) calls.push(task); };
     let result;
     try { result = await runVariant(ds, variant, dagEngine); }
-    finally { Controller.prototype.invoke = invoke; }
+    finally { onTask = undefined; }
     const bankCalls = apiEvents('execute_single_holdout_bank_json');
     assert.equal(bankCalls.length, 1, context);
     const bank = bankCalls[0].result, lowered = lowerPlsBank(variant.spec, ds.nSamples, ds.nFeatures);
@@ -252,7 +257,9 @@ test('one owner call per bank: exact native RMSE, ordinal winner, greedy train-o
     assert.deepEqual(result.candidateIssues.map(i => [i.label, i.status]), lowered.candidateIssues.map(i => [i.label, i.status]), context);
     const split = methods.computeSplitIndices('KennardStone', { data: ds.X, rows: ds.nSamples, cols: ds.nFeatures }, null, { testSize: .25 });
     const trainIds = Array.from(split.trainIndices, i => ds.sampleIds[i]), validIds = Array.from(split.testIndices, i => ds.sampleIds[i]);
-    for (const task of calls.filter(t => t.phase === 'FIT_CV')) {
+    const fits = calls.filter(t => t.phase === 'FIT_CV');
+    assert.equal(fits.length, bank.variants.length, context);
+    for (const task of fits) {
       assert.deepEqual(Object.values(task.data_views).find(v => v.partition === 'fold_train').sample_ids, trainIds, context);
       assert.deepEqual(Object.values(task.data_views).find(v => v.partition === 'fold_validation').sample_ids, validIds, context);
     }
@@ -443,15 +450,13 @@ test('duplicate scores select the first ordinal; failed/refused banks never fall
   const variant = CALIB_VARIANTS.find(v => v.id === 'fast-aom-pls');
   await assert.rejects(() => runVariant(ds, variant, { name: 'unavailable' }), e => /No PLS candidates/.test(e.message) && e.candidateIssues.length === 4);
   await assert.rejects(() => runPlsBank(ds, { screen: [{ label: 'MSC', steps: [{ id: 'msc', type: 'MultiplicativeScatterCorrection', params: {} }] }], maxComp: 1 }, 'refusal', 'refusal'), e => e.candidateIssues[0].status === 'refused');
-  const invoke = Controller.prototype.invoke;
-  Controller.prototype.invoke = function(id, text) {
-    if (JSON.parse(text).phase === 'FIT_CV') throw new Error('Deliberate owner candidate failure');
-    return invoke.call(this, id, text);
+  onTask = task => {
+    if (task.phase === 'FIT_CV') throw new Error('Deliberate owner candidate failure');
   };
   try {
     await assert.rejects(() => runPlsBank(ds, { screen: [{ label: 'raw', steps: [] }], maxComp: 1 }, 'all failed', 'all-failed'),
       e => /No PLS candidates/.test(e.message) && e.candidateIssues[0].status === 'failed' && /Deliberate owner/.test(e.candidateIssues[0].reason));
-  } finally { Controller.prototype.invoke = invoke; }
+  } finally { onTask = undefined; }
 });
 
 test('all legacy JS states refuse before callbacks and preserve the supplied state', async () => {
