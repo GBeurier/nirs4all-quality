@@ -34,8 +34,13 @@ try {
  const variants=page.locator('input[type="checkbox"]');
  for(let i=1;i<await variants.count();i++)if(await variants.nth(i).isChecked())await variants.nth(i).click();
  await page.getByRole('button',{name:/Construire le modèle|Lancer la calibration/}).click();
- await page.waitForFunction(()=>document.body.innerText.includes('nirs4all-core-wasm'),null,{timeout:90000});
- await page.locator('[data-step-id="predict"]').click();
+ await page.getByText('Profile results', { exact: false }).waitFor({ timeout: 90000 });
+ const profile = page.locator('tbody tr').filter({ hasText: 'dag-ml-methods-pls' });
+ assert.equal(await profile.count(), 1);
+ const activate = profile.getByRole('button', { name: /^Activate / });
+ assert.equal(await activate.getAttribute('aria-pressed'), 'false');
+ await activate.click();
+ await page.getByRole('button', { name: 'Predict with this model' }).click();
  await page.getByText('Bands use score RMSE',{exact:false}).waitFor({timeout:30000});
  assert.equal(await page.getByText('Conformal (densité Y)',{exact:true}).count(),0);
  assert.match(await page.textContent('body'),/Heuristic.*not calibrated/);
@@ -45,21 +50,37 @@ try {
  const stream=await download.createReadStream(); const chunks=[];for await(const chunk of stream)chunks.push(chunk);
  const csv=Buffer.concat(chunks).toString();
  assert.match(csv,/uncertainty_kind/);assert.match(csv,/not_calibrated/);assert.doesNotMatch(csv,/conformal_yDensity/);
- const csvInput=page.locator('input[type=file][accept=".csv,.txt,.tsv"]');
- await csvInput.setInputFiles({name:'routine-invalid.csv',mimeType:'text/csv',buffer:Buffer.from('sample_id;2000;2100;2200\nimported;1;2;3\n')});
+ const routineUpload = async (testId, name, table) => {
+   const area = page.getByTestId(testId);
+   await area.locator('input[type="file"]').setInputFiles({
+     name, mimeType: 'text/csv', buffer: Buffer.from(table),
+   });
+   await page.locator('[data-testid="io-import-review"][aria-busy="false"]').waitFor();
+   const editor = page.getByTestId('io-spec-json');
+   const summary = page.getByText('Review IO specification and column roles', { exact: true });
+   if (!await editor.isVisible()) await summary.click();
+   const spec = JSON.parse(await editor.inputValue());
+   assert.equal(spec.sources.length, 1);
+   assert.equal(spec.sources[0].input, name);
+   spec.sources[0].params = { ...spec.sources[0].params, header_unit: 'nm' };
+   await editor.fill(JSON.stringify(spec));
+ };
+ const outsideAxis = 'sample_id;2000;2100;2200\nimported;1;2;3\n';
+ const coveredAxis = 'sample_id;900;1000;1100;1200\nimported;0.2;0.3;0.4;0.5\n';
+ await routineUpload('quali-predict-import', 'routine-invalid.csv', outsideAxis);
  await page.getByText('Routine spectra do not cover',{exact:false}).waitFor();
- await csvInput.setInputFiles({name:'routine-valid.csv',mimeType:'text/csv',buffer:Buffer.from('sample_id;900;1000;1100;1200\nimported;0.2;0.3;0.4;0.5\n')});
- await page.getByText('routine-valid.csv',{exact:false}).waitFor();
+ await page.getByRole('button', { name: 'Remove routine-invalid.csv', exact: true }).click();
+ await routineUpload('quali-predict-import', 'routine-valid.csv', coveredAxis);
  await page.getByRole('cell',{name:'imported',exact:true}).waitFor();
  await page.locator('[data-step-id="maintain"]').click();
  await page.getByRole('button',{name:'Simuler un nouveau lot'}).click();
  await page.getByText('Verdict de dérive',{exact:true}).waitFor();
  assert.ok((await page.textContent('body')).includes('24'));
- const batchInput=page.locator('input[type=file][accept=".csv,.txt,.tsv"]');
- await batchInput.setInputFiles({name:'maintenance-invalid.csv',mimeType:'text/csv',buffer:Buffer.from('sample_id;2000;2100;2200\nimported;1;2;3\n')});
+ await routineUpload('quali-maintenance-import', 'maintenance-invalid.csv', outsideAxis);
  await page.getByText('Routine spectra do not cover',{exact:false}).waitFor();
- await batchInput.setInputFiles({name:'maintenance-valid.csv',mimeType:'text/csv',buffer:Buffer.from('sample_id;900;1000;1100;1200\nimported;0.2;0.3;0.4;0.5\n')});
- await page.getByText('maintenance-valid.csv',{exact:false}).waitFor();
+ await page.getByRole('button', { name: 'Remove maintenance-invalid.csv', exact: true }).click();
+ await routineUpload('quali-maintenance-import', 'maintenance-valid.csv', coveredAxis);
+ await page.getByText('Verdict de dérive',{exact:true}).waitFor();
  assert.deepEqual(errors,[]);
  console.log('PASS browser: native Health, accessible values, imported report bypass, real calibration/prediction, honest CSV uncertainty, maintenance projection.');
 }finally{await browser.close();}
