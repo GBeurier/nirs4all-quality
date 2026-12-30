@@ -1,22 +1,19 @@
 {
-  "status": "PUBLISHED_NPM_COMPANIONS",
-  "repository": "https://github.com/GBeurier/nirs4all-io",
-  "source_commit": "c1c3cdfa0e394ef696c56ac65bfabdef1b65a468",
-  "registry": {
-    "metadata_url": "https://registry.npmjs.org/@nirs4all/io-wasm/0.4.0",
-    "tarball_url": "https://registry.npmjs.org/@nirs4all/io-wasm/-/io-wasm-0.4.0.tgz",
-    "size": 1136647,
-    "sha256": "41266de8a32f6a9a3db848e33c8acb26ca900457e7f7c9b0afc1fcc0a0cf9e89",
-    "sha1": "f6e10725e7fe47ca1f57a28f3309446ccde1a62a",
-    "integrity": "sha512-7Yl4OimR7DaUTucD6PEAKUY19tZ0bFizejO1hghQ9zDcgNZUPQz8wintgtUCHuBTuPyG2gApfbAdTcfOmSxD0Q=="
+  "package": "@nirs4all/io-wasm",
+  "version": "0.8.0",
+  "source": {
+    "repository": "https://github.com/GBeurier/nirs4all-io",
+    "commit": "52b8e3471e75ba197cfaa2257210d21953c3bfe8",
+    "tree": "4b9316abef7024dddb65f7ed2a6c9982fb7210a1",
+    "tag": "v0.8.0"
   },
-  "api": {
-    "export": "numericCoordinates",
-    "signature": "numericCoordinates(packet: unknown, expectedCount: number): Float64Array",
-    "module": "bindings/wasm/numeric-wire.mjs",
-    "declaration": "bindings/wasm/numeric-wire.d.ts",
-    "reexports_added": false,
-    "expectedCount": "required owner X.n_cols"
+  "registry": {
+    "metadata_url": "https://registry.npmjs.org/@nirs4all/io-wasm/0.8.0",
+    "tarball_url": "https://registry.npmjs.org/@nirs4all/io-wasm/-/io-wasm-0.8.0.tgz",
+    "size": 2715770,
+    "sha256": "6bb483737f518411ad9a4da8033ebb56b07d406ea03d1df9a04e6b12b4ddf83b",
+    "sha1": "4eda53f2c571cd0f1c2603c5603dc97ac9de1fed",
+    "integrity": "sha512-XMd0IyLxHELL6lX3G+7oJn+g/UBBzejhxpVcxzewDYIIDV1HHc0nnRVMBNuI1+Bqsn1YhVPvTQFVwBXTTSaaHQ=="
   },
   "source_changes": [
     {
@@ -29,15 +26,11 @@
     },
     {
       "path": "bindings/wasm/public-dataset.mjs",
-      "sha256_after": "ab29fc57e4e78e3c6b49bd3aae026d3f310750c974803b7fa00a44906f621981"
+      "sha256_after": "932f466e837003292ddbc09cb93c87fd97a5348616072cfd5a1a82882de3ef7a"
     },
     {
       "path": "bindings/wasm/public-dataset.d.ts",
-      "sha256_after": "c5f53b89e2ceb21bc9aafe0d6ed8bd2f037eda58f1a36997ca895ec638c181a8"
-    },
-    {
-      "path": "bindings/wasm/types/nirs4all-io.d.ts",
-      "sha256_after": "6d6f5a8c0f445e740c15f81e0c00298bfaa9915eba05a1a53b4a1b2bc35c91f5"
+      "sha256_after": "8af73ec419eca2fd3928429bc0725ac6d8d9730c83ea934f5898be0299d67de3"
     }
   ]
 }

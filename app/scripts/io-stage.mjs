@@ -10,10 +10,10 @@ const app = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const stageManifest = resolve(app, 'vendor/owners-current/IO_STAGE.json');
 const companionDelivery = resolve(app, 'vendor/owners-current/IO_COMPANION.json');
 
-// Published browser module and companion declarations from IO 0.4.0.
-const EXPECTED_LOADER = 'd3388bccc2540ead86cc41c27d0a932d732293df3ff61df8a85b2ff1f83bdc8c';
-const EXPECTED_WASM = '8aa49ab5482f0485fbb6434d1e30e02117bf0c02f0ca1d0382fdb4184bb8d247';
-const EXPECTED_TYPES = '6d6f5a8c0f445e740c15f81e0c00298bfaa9915eba05a1a53b4a1b2bc35c91f5';
+// Published browser module and companion declarations from IO 0.8.0.
+const EXPECTED_LOADER = '1985a8ce36e786d6dc9985ee02c830386b551e9641129657323f8887461d4be6';
+const EXPECTED_WASM = 'c72f303dca99b5821762f92fbd12ca703c394614d9cf0093e2b027ec1e062da1';
+const EXPECTED_TYPES = '5f4c23ba801e23f93c474b9d8cec1e327e496a48e0a915302b8fddc55d5fe268';
 // Historical IO0.3 witnesses are refused, including the prior Setup stage (1e55dbf1...).
 // That stage remains provenance only and is not reproducible through this current script.
 const SUPERSEDED_WASM = [
@@ -50,7 +50,7 @@ export async function qualifiedIOImportStage() {
   }
   if (browserHash('nirs4all_io_wasm.js') !== EXPECTED_LOADER
       || browserHash('nirs4all_io_wasm_bg.wasm') !== EXPECTED_WASM) {
-    throw new Error('IO stage manifest differs from the pinned IO 0.4.0 browser build; review the cohort before changing it.');
+    throw new Error('IO stage manifest differs from the pinned IO 0.8.0 browser build; review the cohort before changing it.');
   }
   const loader_sha256 = await verify(root, 'nirs4all_io_wasm.js', browserHash('nirs4all_io_wasm.js'));
   const wasm_sha256 = await verify(root, 'nirs4all_io_wasm_bg.wasm', browserHash('nirs4all_io_wasm_bg.wasm'));
@@ -62,8 +62,8 @@ export async function qualifiedIOImportStage() {
   }
   const companion_sha256 = await verify(root, 'numeric-wire.mjs', expectedCompanion);
   const companion_declaration_sha256 = await verify(root, 'numeric-wire.d.ts', expectedDeclaration);
-  const expectedPublicDataset = 'ab29fc57e4e78e3c6b49bd3aae026d3f310750c974803b7fa00a44906f621981';
-  const expectedPublicDatasetDeclaration = 'c5f53b89e2ceb21bc9aafe0d6ed8bd2f037eda58f1a36997ca895ec638c181a8';
+  const expectedPublicDataset = '932f466e837003292ddbc09cb93c87fd97a5348616072cfd5a1a82882de3ef7a';
+  const expectedPublicDatasetDeclaration = '8af73ec419eca2fd3928429bc0725ac6d8d9730c83ea934f5898be0299d67de3';
   if (companionHash('public-dataset.mjs') !== expectedPublicDataset
       || companionHash('public-dataset.d.ts') !== expectedPublicDatasetDeclaration) {
     throw new Error('IO public dataset companion differs from the pinned owner delivery.');
